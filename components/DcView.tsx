@@ -1,0 +1,406 @@
+"use client";
+
+import { useRef, useState } from "react";
+import {
+  DC_YEARS, dcYears, emptyDc, monthTotal, newWorker, payOf, paySum, totalOf, wageOf, withWage, yearHas,
+  type DcState, type DcTab, type Worker,
+} from "@/lib/dc";
+import { downloadDcPdf } from "@/lib/dcPdf";
+import { digits, fmt } from "@/lib/format";
+import { parsePage } from "@/lib/parser";
+import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
+import { useCurrentMember } from "@/lib/members";
+import { useStored } from "@/lib/useStored";
+import { ConfirmButton, CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
+
+// 회사명만 이 브라우저에 기억한다. 근로자 명단·주민번호·임금은 저장하지 않는다(새로고침하거나 닫으면 사라짐).
+const DEFAULT_SAVED = { company: "" };
+const PARSE_CFG = { gross: ["지급합계", "지급총액", "급여총액"], health: [], ltc: [], nontax: [] };
+
+type WorkerKey = "name" | "rrn" | "hired" | "left";
+const WORKER_KEYS: WorkerKey[] = ["name", "rrn", "hired", "left"];
+
+export default function DcView() {
+  const [saved, setSaved] = useStored("dc", DEFAULT_SAVED);
+  const company = saved.company || "";
+  const member = useCurrentMember();
+  const [dc, setDcState] = useState<DcState>(emptyDc);
+  const dcRef = useRef(dc);
+  const [files, setFiles] = useState<UploadEntry[]>([]);
+  const [toast, showToast] = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  // 비동기 PDF 읽기 도중에도 최신 상태에서 이어 쓰도록 ref를 함께 갱신한다
+  const update = (fn: (d: DcState) => DcState): DcState => {
+    const next = fn(dcRef.current);
+    dcRef.current = next;
+    setDcState(next);
+    return next;
+  };
+
+  const { workers, wages, start } = dc;
+  const years = dcYears(start);
+  const tab: DcTab = dc.tab !== "list" && !years.includes(dc.tab) ? "list" : dc.tab;
+  const sumAll = (f: (w: Worker) => number) => workers.reduce((s, w) => s + f(w), 0);
+
+  // ── PDF 올리기
+  async function handleFiles(list: FileList) {
+    const pdfs = [...list].filter(isPdf);
+    if (!pdfs.length) { showToast("PDF 파일만 올릴 수 있습니다."); return; }
+    let outside = 0;
+    let lastYear: number | null = null;
+    for (const f of pdfs) {
+      const id = Date.now() + Math.random();
+      const setStatus = (status: string, bad?: boolean) =>
+        setFiles((prev) => prev.map((x) => (x.id === id ? { ...x, status, bad } : x)));
+      setFiles((prev) => [...prev, { id, name: f.name, status: "읽는 중…" }]);
+      try {
+        const pages = await readPdfPages(f);
+        let found = 0, noMonth = 0;
+        for (const text of pages) {
+          const r = parsePage(text, PARSE_CFG);
+          if (r.gross == null) continue;
+          if (!r.period) { noMonth++; continue; }
+          const period = r.period;
+          let skipped = false;
+          update((d) => {
+            const s = d.start ?? period.year;
+            if (period.year < s || period.year >= s + DC_YEARS) { skipped = true; return d.start ? d : { ...d, start: s }; }
+            const name = (r.name || "").trim();
+            const existing = d.workers.find((x) => x.name === name);
+            const base = existing ?? newWorker({ name });
+            const w: Worker = {
+              ...base,
+              rrn: base.rrn || r.rrn || "",
+              hired: base.hired || r.hired || "",
+              left: r.left && (!base.left || r.left > base.left) ? r.left : base.left,
+            };
+            return {
+              ...d,
+              start: s,
+              workers: existing ? d.workers.map((x) => (x === existing ? w : x)) : [...d.workers, w],
+              wages: withWage(d.wages, w.id, period.year, period.month, String(r.gross)),
+            };
+          });
+          if (skipped) { outside++; continue; }
+          if (r.company && !member) setSaved({ company: r.company }); // 회원사를 골랐으면 그 이름을 유지
+          lastYear = period.year;
+          found++;
+        }
+        setStatus(found ? `${found}개월 읽음` + (noMonth ? ` · 월 못 읽음 ${noMonth}` : "") : "지급합계를 찾지 못함", !found);
+      } catch (e) {
+        setStatus(pdfErrorStatus(e), true);
+      }
+    }
+    showToast(outside ? `시작년도(${dcRef.current.start}년)부터 10년 밖인 명세서 ${outside}개는 넣지 않았습니다.` : "", true);
+    if (lastYear) update((d) => ({ ...d, tab: lastYear! }));
+  }
+  usePageDrop(handleFiles);
+
+  // ── 근로자 명단 / 연도 표 편집
+  const setTab = (t: DcTab) => update((d) => ({ ...d, tab: t }));
+  const setWorkerField = (id: string, k: WorkerKey, v: string) =>
+    update((d) => ({ ...d, workers: d.workers.map((w) => (w.id === id ? { ...w, [k]: v } : w)) }));
+  const setWage = (id: string, y: number, m: number, raw: string) => update((d) => ({ ...d, wages: withWage(d.wages, id, y, m, raw) }));
+  const addWorker = () => {
+    const w = newWorker();
+    update((d) => ({ ...d, workers: [...d.workers, w] }));
+    requestAnimationFrame(() => document.getElementById(`dcl-${w.id}-name`)?.focus());
+  };
+  const removeWorker = (id: string) =>
+    update((d) => {
+      const { [id]: _gone, ...rest } = d.wages;
+      void _gone;
+      return { ...d, workers: d.workers.filter((w) => w.id !== id), wages: rest };
+    });
+
+  // 엑셀에서 여러 칸을 복사해 붙여넣으면 그 칸부터 아래·오른쪽으로 채운다
+  function onPaste(e: React.ClipboardEvent<HTMLDivElement>) {
+    const el = e.target as HTMLInputElement;
+    if (!el.classList?.contains("cin")) return;
+    const text = e.clipboardData.getData("text") || "";
+    if (!/[\t\n]/.test(text.trim())) return;
+    e.preventDefault();
+    const lines = text.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((l) => l.split("\t"));
+    const r0 = workers.findIndex((w) => w.id === el.dataset.w);
+    update((d) => {
+      let { workers: ws, wages: wg } = d;
+      if (el.dataset.m) {
+        const y = tab as number;
+        lines.forEach((cells, ri) => {
+          const w = ws[r0 + ri];
+          if (!w) return;
+          cells.forEach((v, cj) => { const m = +(el.dataset.m as string) + cj; if (m <= 12) wg = withWage(wg, w.id, y, m, v); });
+        });
+      } else {
+        const k0 = WORKER_KEYS.indexOf(el.dataset.k as WorkerKey);
+        ws = [...ws];
+        lines.forEach((cells, ri) => {
+          let w = ws[r0 + ri];
+          if (!w) { w = newWorker(); ws.push(w); }
+          const patch: Partial<Worker> = {};
+          cells.forEach((v, cj) => {
+            const k = WORKER_KEYS[k0 + cj];
+            if (k) patch[k] = k === "hired" || k === "left" ? digits(v) : v.trim();
+          });
+          ws[r0 + ri] = { ...w, ...patch };
+        });
+      }
+      return { ...d, workers: ws, wages: wg };
+    });
+  }
+  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    const el = e.target as HTMLInputElement;
+    if (!el.classList?.contains("cin") || !el.dataset.m || !["Enter", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+    const next = document.getElementById(`dcw-${+(el.dataset.r as string) + (e.key === "ArrowUp" ? -1 : 1)}-${el.dataset.m}`) as HTMLInputElement | null;
+    if (next) { e.preventDefault(); next.focus(); next.select(); }
+  }
+
+  // ── 산정내역 PDF 현출
+  async function savePdf(target: Worker[], key: string) {
+    if (!target.length) { showToast("현출할 근로자가 없습니다."); return; }
+    setBusy(key);
+    try {
+      const name = await downloadDcPdf({ workers: target, wages, start, company });
+      showToast(`${name} 저장했습니다.`, true);
+    } catch {
+      showToast("PDF를 만들지 못했습니다.", true);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const copyLabel = tab === "list" ? "근로자 정보 복사" : `${tab}년 1~12월 복사`;
+  const copyData = () =>
+    tab === "list"
+      ? workers.map((w) => [w.name, w.rrn, digits(w.hired), digits(w.left)].join("\t")).join("\n")
+      : workers.map((w) => Array.from({ length: 12 }, (_, i) => wageOf(wages, w, tab, i + 1) ?? "").join("\t")).join("\n");
+
+  const shownYears = years.filter((y) => yearHas(workers, wages, y));
+  const cols = shownYears.length ? shownYears : years.slice(0, 1);
+  const minW = 714 + cols.length * 112;
+
+  return (
+    <main>
+      <div className="dc-top">
+        <section className="panel" aria-labelledby="h-dc-set">
+          <div className="ph">
+            <h2 id="h-dc-set">
+              <Ico><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /></Ico>
+              설정
+            </h2>
+          </div>
+          <label className="field" htmlFor="dc-company">
+            회사명
+            <input type="text" id="dc-company" className="t" autoComplete="off" value={company} onChange={(e) => setSaved({ company: e.target.value })} />
+          </label>
+          <label className="field" htmlFor="dc-start">
+            시작년도
+            <input
+              type="text"
+              id="dc-start"
+              inputMode="numeric"
+              maxLength={4}
+              autoComplete="off"
+              value={start ?? ""}
+              onChange={(e) => {
+                const d = digits(e.target.value);
+                if (d.length === 4) update((s) => ({ ...s, start: +d }));
+                else if (d === "") update((s) => ({ ...s, start: null }));
+              }}
+            />
+          </label>
+        </section>
+
+        <section className="panel" aria-labelledby="h-dc-pdf">
+          <div className="ph">
+            <h2 id="h-dc-pdf"><IcoFile />급여명세서 PDF</h2>
+            <ConfirmButton
+              className="btn quiet"
+              label="모두 지우기"
+              confirmLabel="정말 모두 지우기"
+              delay={3000}
+              onConfirm={() => { update(() => emptyDc()); setFiles([]); showToast(""); }}
+            />
+          </div>
+          <DropZone id="dc-file" row onFiles={handleFiles}>
+            <span className="up" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16" /></svg>
+            </span>
+            <span>
+              <strong>PDF를 끌어다 놓거나 눌러서 선택</strong>
+              <span className="hint" style={{ display: "block" }}>명세서의 지급합계를 그 달 임금으로 채웁니다. 회사명·이름·주민번호·입사일·퇴사일도 함께 등록됩니다.</span>
+            </span>
+          </DropZone>
+          <FileList files={files} />
+          <div className="toast" role="status">{toast}</div>
+        </section>
+
+        <section className="panel" aria-labelledby="h-dc-sum">
+          <div className="ph">
+            <h2 id="h-dc-sum">
+              <Ico><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 5-6" /></Ico>
+              요약
+            </h2>
+          </div>
+          <div className="stats">
+            <div className="stat"><span className="k">근로자</span><span className="v">{workers.length}명</span></div>
+            <div className="stat">
+              <span className="k">{tab === "list" ? "입력된 연도" : `${tab}년 납입액`}</span>
+              <span className="v">
+                {tab === "list" ? `${years.filter((y) => yearHas(workers, wages, y)).length}개` : fmt(sumAll((w) => payOf(wages, w, tab) || 0)) || "–"}
+              </span>
+            </div>
+            <div className="stat main"><span className="k">퇴직연금 납입액 합계</span><span className="v">{fmt(sumAll((w) => paySum(wages, w, years)))}</span></div>
+          </div>
+        </section>
+      </div>
+
+      <section className="panel dc-main" aria-labelledby="h-dc">
+        <h2 id="h-dc" className="sr-only">퇴직연금(DC형) 납입액 산정내역</h2>
+        <div className="tabs" role="tablist">
+          <button className="tab" role="tab" type="button" aria-selected={tab === "list"} onClick={() => setTab("list")}>근로자 명단·합계</button>
+          {years.map((y) => (
+            <button className="tab" role="tab" type="button" key={y} aria-selected={tab === y} onClick={() => setTab(y)}>
+              {y}
+              {yearHas(workers, wages, y) && <span className="dot" aria-label="입력 있음"></span>}
+            </button>
+          ))}
+        </div>
+        <div className="dc-bar">
+          <p className="hint">
+            {tab === "list" ? (
+              <>엑셀 <strong>산정내역 시트 B8 칸</strong>을 누르고 붙여넣으세요. 근로자명·주민번호·입사일·최종 근로일이 들어갑니다.</>
+            ) : (
+              <>엑셀 <strong>‘{tab - (start ?? tab) + 1}’ 시트 F4 칸</strong>을 누르고 붙여넣으세요. 근로자 순서대로 1~12월이 들어갑니다. 칸을 눌러 직접 입력하거나 고칠 수 있습니다.</>
+            )}
+          </p>
+          <div className="dc-actions">
+            {tab === "list" && <button className="btn ghost" type="button" onClick={addWorker}>+ 근로자 추가</button>}
+            <CopyButton label={copyLabel} getText={copyData} />
+            <button className="btn" type="button" disabled={busy === "all"} onClick={() => savePdf(workers, "all")}>
+              {busy === "all" ? "PDF 만드는 중…" : (
+                <>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3" /></svg>
+                  산정내역 PDF 현출
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className={"sheet" + (tab === "list" && workers.length ? " fit" : "")} onPaste={onPaste} onKeyDown={onKeyDown}>
+          {!workers.length ? (
+            <p className="empty-state">
+              {tab === "list"
+                ? "아직 근로자가 없습니다. 급여명세서 PDF를 올리거나 ‘근로자 추가’를 누르세요."
+                : "아직 근로자가 없습니다. 급여명세서 PDF를 올리거나 ‘근로자 명단’ 탭에서 추가하세요."}
+            </p>
+          ) : tab === "list" ? (
+            <table className="dc-table" style={{ width: minW, minWidth: minW }}>
+              <colgroup>
+                <col style={{ width: 44 }} /><col style={{ width: 110 }} /><col style={{ width: 140 }} /><col style={{ width: 104 }} /><col style={{ width: 104 }} />
+                {cols.map((y) => <col key={y} style={{ width: 112 }} />)}
+                <col style={{ width: 120 }} /><col style={{ width: 92 }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th className="l" style={{ textAlign: "center" }}>순번</th>
+                  <th className="l">근로자명</th><th className="l">주민번호</th><th className="l">입사일</th><th className="l">최종 근로일(퇴사)</th>
+                  {cols.map((y) => <th key={y}>{y} 납입액</th>)}
+                  <th>납입액 합계</th><th aria-label="삭제"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {workers.map((w, i) => (
+                  <tr key={w.id}>
+                    <td className="no">{i + 1}</td>
+                    {([["name", "이름"], ["rrn", "000000-0000000"], ["hired", "YYYYMMDD"], ["left", "YYYYMMDD"]] as [WorkerKey, string][]).map(([k, ph]) => (
+                      <td key={k}>
+                        <input
+                          className="cin t"
+                          id={`dcl-${w.id}-${k}`}
+                          data-w={w.id}
+                          data-k={k}
+                          value={w[k]}
+                          placeholder={ph}
+                          autoComplete="off"
+                          aria-label={`${i + 1}번 ${ph}`}
+                          onChange={(e) => setWorkerField(w.id, k, e.target.value)}
+                        />
+                      </td>
+                    ))}
+                    {cols.map((y) => <td key={y} className="calc">{fmt(payOf(wages, w, y))}</td>)}
+                    <td className="calc pay">{fmt(paySum(wages, w, years))}</td>
+                    <td className="del">
+                      <button className="pdf1" type="button" disabled={busy === w.id} aria-label={`${w.name} 산정내역 PDF 현출`} onClick={() => savePdf([w], w.id)}>PDF</button>
+                      <ConfirmButton className="x" label="×" confirmLabel="삭제?" aria-label={`${w.name} 삭제`} onConfirm={() => removeWorker(w.id)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td className="lbl" colSpan={5}>총계</td>
+                  {cols.map((y) => <td key={y} className="calc">{fmt(sumAll((w) => payOf(wages, w, y) || 0))}</td>)}
+                  <td className="calc pay">{fmt(sumAll((w) => paySum(wages, w, years)))}</td><td></td>
+                </tr>
+              </tfoot>
+            </table>
+          ) : (
+            <table className="dc-table" style={{ minWidth: 1180 }}>
+              <colgroup>
+                <col style={{ width: 44 }} /><col style={{ width: 96 }} />
+                {Array.from({ length: 12 }, (_, i) => <col key={i} />)}
+                <col style={{ width: 112 }} /><col style={{ width: 104 }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: "center" }}>순번</th><th className="l">근로자명</th>
+                  {Array.from({ length: 12 }, (_, i) => <th key={i}>{i + 1}월</th>)}
+                  <th>임금총액</th><th>퇴직연금 납입액</th>
+                </tr>
+              </thead>
+              <tbody>
+                {workers.map((w, i) => (
+                  <tr key={w.id}>
+                    <td className="no">{i + 1}</td>
+                    <td className="name" title={w.name}>{w.name || <span className="hint">이름 없음</span>}</td>
+                    {Array.from({ length: 12 }, (_, j) => {
+                      const m = j + 1;
+                      const v = wageOf(wages, w, tab, m);
+                      return (
+                        <td key={m}>
+                          <NumCell
+                            className={"cin" + (v != null ? " has" : "")}
+                            id={`dcw-${i}-${m}`}
+                            data-w={w.id}
+                            data-r={i}
+                            data-m={m}
+                            aria-label={`${w.name} ${m}월 임금`}
+                            shown={v == null ? "" : fmt(v)}
+                            onType={(raw) => setWage(w.id, tab, m, raw)}
+                          />
+                        </td>
+                      );
+                    })}
+                    <td className="calc">{fmt(totalOf(wages, w, tab))}</td>
+                    <td className="calc pay">{fmt(payOf(wages, w, tab))}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td className="lbl" colSpan={2}>총계</td>
+                  {Array.from({ length: 12 }, (_, j) => <td key={j} className="calc">{fmt(monthTotal(workers, wages, tab, j + 1))}</td>)}
+                  <td className="calc">{fmt(sumAll((w) => totalOf(wages, w, tab) || 0))}</td>
+                  <td className="calc pay">{fmt(sumAll((w) => payOf(wages, w, tab) || 0))}</td>
+                </tr>
+              </tfoot>
+            </table>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
