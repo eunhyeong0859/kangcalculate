@@ -365,7 +365,7 @@ export default function InsuranceView() {
                   <tr>
                     <th>월</th><th>월급여</th><th>건강보험</th><th>장기요양</th>
                     {[0, 1, 2].map((i) => (
-                      <th key={i}>{items[i] ? `비과세${i + 1} (${items[i]})` : `비과세${i + 1}`}{i === 2 && nontax.length > 3 ? " 외" : ""}</th>
+                      <th key={i}>{items[i] || "-"}{i === 2 && nontax.length > 3 ? " 외" : ""}</th>
                     ))}
                   </tr>
                 </thead>
