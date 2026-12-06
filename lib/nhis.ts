@@ -1,0 +1,76 @@
+// 국민건강보험공단 '퇴직(연말)정산 보험료 모의계산'(nhis.or.kr) 계산식을 그대로 옮긴 것
+
+// 연도별 [건강보험료율, 장기요양보험료율(건강보험료 대비)]
+const NHIS_RATES: Record<number, [number, number]> = {
+  2007: [0.0477, 0], 2008: [0.0508, 0.0405], 2009: [0.0508, 0.0478], 2010: [0.0533, 0.0655], 2011: [0.0564, 0.0655],
+  2012: [0.058, 0.0655], 2013: [0.0589, 0.0655], 2014: [0.0599, 0.0655], 2015: [0.0607, 0.0655], 2016: [0.0612, 0.0655],
+  2017: [0.0612, 0.0655], 2018: [0.0624, 0.0738], 2019: [0.0646, 0.0851], 2020: [0.0667, 0.1025], 2021: [0.0686, 0.1152],
+  2022: [0.0699, 0.1227], 2023: [0.0709, 0.1280959097320169], 2024: [0.0709, 0.1295063469675599435825105782792665726375],
+  2025: [0.0709, 0.1295063469675599], 2026: [0.0719, 0.13140472878998609],
+};
+
+// 연도별 보수월액 [하한, 상한]
+const NHIS_PAY_LIMITS: Record<number, [number, number]> = {
+  2026: [280667, 127725731], 2025: [279266, 127056982], 2024: [279266, 119625150], 2023: [279266, 110332300],
+  2022: [279256, 104536481], 2021: [279300, 102739068], 2020: [278861, 99615293], 2019: [278950, 98537462],
+};
+
+function nhisPayLimit(y: number, joinMonth: number, retireMonth: number): [number, number] {
+  if (NHIS_PAY_LIMITS[y]) return NHIS_PAY_LIMITS[y];
+  if (y === 2018) return joinMonth < 7 ? [280000, 78100000] : [279810, 99249039];
+  if (y > 2011 && y < 2018) return [280000, 78100000];
+  if (y === 2011) return retireMonth < 7 ? [280000, 65790000] : [280000, 78100000];
+  return [280000, 65790000];
+}
+
+export interface SettleInput {
+  retire: boolean; // true = 퇴직정산, false = 연말정산
+  year: number;
+  hired: string; // YYYYMMDD
+  lost: string; // YYYYMMDD
+  total: number;
+  months: number;
+  paidHealth: number;
+  paidLtc: number;
+}
+export interface SettleResult {
+  mPay: number;
+  calMonth: number;
+  ltcMonth: number;
+  dueHealth: number;
+  dueLtc: number;
+  health: number;
+  ltc: number;
+}
+
+export function nhisSettle(p: SettleInput): SettleResult {
+  const { retire, year, hired, lost, total, months, paidHealth, paidLtc } = p;
+  const jy = +String(hired).slice(0, 4), jm = +String(hired).slice(4, 6), jd = +String(hired).slice(6, 8);
+  const ry = +String(lost).slice(0, 4), rm = +String(lost).slice(4, 6), rd = +String(lost).slice(6, 8);
+  const rates = NHIS_RATES[year] || NHIS_RATES[Math.max(...Object.keys(NHIS_RATES).map(Number))];
+  const [ph, ltcPh] = rates;
+
+  let obtain = jd === 1 ? jm : jm + 1; // 취득월: 1일 입사면 그 달, 아니면 다음 달
+  let loss = rd === 1 ? rm : rm + 1; // 상실월: 1일 상실이면 그 달, 아니면 다음 달
+  if (year > jy) obtain = 1;
+  if (year < ry) loss = 13;
+  if (!retire) loss = 13;
+  const calMonth = loss - obtain; // 산정월수
+  const ltcMonth = year >= 2009 ? loss - obtain : calMonth;
+
+  let mPay = months ? Math.floor(total / months) : 0; // 월평균 보수월액
+  const [lo, hi] = nhisPayLimit(retire ? ry : year, jm, rm);
+  if (mPay < lo) mPay = lo;
+  else if (mPay > hi) mPay = hi;
+
+  const monthHealth = Math.floor((mPay * (ph / 2)) / 10) * 10;
+  const dueHealth = Math.floor((monthHealth * calMonth) / 10) * 10;
+  const dueLtc = Math.floor((monthHealth * ltcPh) / 10) * 10 * ltcMonth;
+  return { mPay, calMonth, ltcMonth, dueHealth, dueLtc, health: dueHealth - paidHealth, ltc: dueLtc - paidLtc };
+}
+
+export const nextDay = (ymd: string): string => {
+  if (!/^\d{8}$/.test(ymd)) return "";
+  const d = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8) + 1));
+  return d.toISOString().slice(0, 10).replace(/-/g, "");
+};

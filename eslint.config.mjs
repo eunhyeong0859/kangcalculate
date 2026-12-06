@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 외부 라이브러리(pdf.js) 원본 파일
+    "public/lib/**",
   ]),
 ]);
 
