@@ -2,44 +2,77 @@
 
 # kangcalculate
 
-급여 업무 도구. 브라우저에서만 동작하며 서버로 데이터를 보내지 않는다.
+## 1. 프로젝트 목적
 
-- `/` 급여명세서 보험료 합산기: 명세서 PDF에서 월급여·건강·요양·비과세를 읽어 건강보험 연말/퇴직정산 보험료를 계산
-- `/dc` 퇴직연금 DC형 납입액: 근로자별 연도 임금총액 ÷ 12(올림)으로 납입액 산정, 산정내역 PDF 현출
+급여 담당자용 브라우저 도구. 급여명세서 PDF를 브라우저 안에서 읽어 정산 입력값을 만들고, 결과를 엑셀 정산표에 붙여넣기 좋게 복사한다. 데이터는 서버로 보내지 않는다.
 
-## 구조
+- `/` 급여명세서 보험료 합산기: 명세서에서 월급여·건강보험·장기요양·비과세를 읽어 국민건강보험공단 '퇴직(연말)정산 보험료 모의계산'과 같은 식으로 정산보험료를 계산
+- `/dc` 퇴직연금 DC형 납입액: 근로자별 연도 임금총액 ÷ 12(올림)로 납입액을 산정하고 산정내역 PDF를 만든다
 
-- `lib/`: 순수 로직. React에 의존하지 않는다.
-  - `parser.ts` 명세서 텍스트 파싱, `nhis.ts` 건강보험 정산식, `dc.ts` DC 계산, `dcPdf.ts` 산정내역 PDF 생성, `pdfjs.ts` pdf.js 로더
-- `components/`: 화면(클라이언트 컴포넌트). `ui.tsx`는 공용 UI.
-- `app/`: 라우트와 레이아웃. 페이지는 서버 컴포넌트로 두고 화면 컴포넌트만 렌더한다.
-- `app/globals.css`: 전체 스타일(원본 style.css 이식). Tailwind는 쓰지 않는다.
+원래 정적 웹앱(HTML/JS + Go 실행 파일)이었고 Next.js로 옮겼다. 사용자는 사내 급여 담당자로 추정 (확인 필요). 배포 방식(Vercel, 사내 서버, 로컬 실행)은 정해지지 않음 (확인 필요).
 
-## 검증
+## 2. 기술 스택
 
-작업 후 이 순서로 확인한다.
+- Next.js 16.5 (App Router, Turbopack). `cacheComponents`, `partialPrefetching` 켜짐
+- React 19.3, TypeScript 5 (strict)
+- ESLint 10 + `eslint-config-next`
+- pdf.js (Mozilla, 2023년 빌드 3.x로 추정, 확인 필요): `public/lib/`에 원본 파일로 두고 런타임에 불러옴
+- 폰트: `next/font/google`의 IBM Plex Sans KR, IBM Plex Mono
+- 스타일: `app/globals.css` 단일 파일(원본 style.css 이식)
+- Tailwind 4는 package.json과 `next.config.ts`에 남아 있지만 코드에서 쓰지 않는다. 제거할지 확인 필요
+- 개발 환경: Windows, Node 26.13 / npm 11.20 (지원 Node 버전은 고정 안 됨, 확인 필요)
+
+## 3. 명령
 
 ```
-npx tsc --noEmit
-npx eslint .
-npx next build
+npm install            # 설치
+npm run dev            # 개발 서버 http://localhost:3000
+npx tsc --noEmit       # 타입 검사
+npm run lint           # = eslint
+npm run build          # 프로덕션 빌드
+npm run start          # 빌드 결과 실행
 ```
 
-테스트는 아직 없다. 계산 로직을 바꾸면 손으로 검산한 예시를 결과에 적는다.
+테스트: 아직 없다. 계산 로직(`lib/nhis.ts`, `lib/dc.ts`)부터 단위 테스트를 붙일 예정 (도구 선택 확인 필요).
 
-## Next.js 주의
+## 4. 코딩 규칙
 
-- 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 해당 문서를 확인한다.
-- `cacheComponents`가 켜져 있다. 렌더 중에 `Date.now()`, `new Date()`, `Math.random()`, `crypto.randomUUID()`를 부르지 않는다. 이벤트 핸들러 안에서만 쓴다.
-- `localStorage`는 `lib/useStored.ts`(useSyncExternalStore)로만 읽어 하이드레이션 불일치를 피한다.
+구조
+- `lib/`: 순수 로직. React·DOM 상태에 의존하지 않는다(`dcPdf.ts`, `pdfjs.ts`는 브라우저 API만 사용).
+- `components/`: 화면. 모두 클라이언트 컴포넌트(`"use client"`). 공용 UI는 `components/ui.tsx`.
+- `app/`: 라우트. 페이지는 서버 컴포넌트로 두고 metadata와 화면 컴포넌트만 렌더한다.
 
-## 개인정보
+Next.js
+- 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 해당 문서를 확인한다(AGENTS.md).
+- `cacheComponents` 때문에 렌더 중에 `Date.now()`, `new Date()`, `Math.random()`, `crypto.randomUUID()`를 부르지 않는다. 이벤트 핸들러 안에서만 쓴다.
+- `localStorage`는 `lib/useStored.ts`로만 읽고 쓴다(하이드레이션 불일치 방지).
 
-- 근로자 명단·주민번호·임금은 저장하지 않는다(메모리에만). `localStorage`에는 회사명(`dc`)과 비과세 항목(`nontax`)만 둔다.
-- 실제 급여명세서 PDF, 실명, 주민번호를 저장소·커밋·로그·테스트 데이터에 넣지 않는다. 예시가 필요하면 가짜 값을 쓴다.
-- 외부 요청(분석 도구, API 등)을 추가하지 않는다.
+스타일
+- UI 문구는 한국어. 금액은 `lib/format.ts`의 `fmt`(ko-KR, 반올림)로 표시한다.
+- 새 스타일은 `app/globals.css`의 기존 CSS 변수(`--accent`, `--line` 등)를 쓴다. 다크 모드 값도 함께 정한다.
+- 접근성: 입력에는 label 또는 `aria-label`, 아이콘은 `aria-hidden`.
 
-## 건드리지 말 것
+계산
+- 정산식은 공단 모의계산을 그대로 옮긴 것이다. 절사(10원 단위 버림), 올림 같은 처리를 임의로 바꾸지 않는다.
+- 계산을 바꾸면 손으로 검산한 예시를 커밋/PR 설명에 적는다.
 
-- `public/lib/`: pdf.js 원본 파일. 수정하지 않는다(린트 제외 대상).
-- `lib/nhis.ts`의 `NHIS_RATES`, `NHIS_PAY_LIMITS`: 공단 연도별 기준값. 근거(공단 고시) 없이 바꾸지 않는다. 새 연도 추가는 출처를 함께 적는다.
+## 5. 보안상 주의할 파일
+
+- `.env*`: 현재 없음. 생기더라도 읽거나 커밋하지 않는다(`.gitignore`, `.claude/settings.json`에서 차단).
+- 급여명세서 PDF, 엑셀 정산표: 실명·주민번호·임금이 들어 있다. 저장소, 커밋, 로그, 테스트 데이터, 스크린샷에 넣지 않는다. 예시는 가짜 값으로 만든다.
+- `localStorage`: 회사명(`dc`)과 비과세 항목(`nontax`)만 저장한다. 근로자 명단·주민번호·임금은 메모리에만 둔다.
+- 외부 요청: 분석 도구, 외부 API, CDN 스크립트를 추가하지 않는다(폰트는 빌드 때 자체 호스팅됨).
+- `public/lib/`: pdf.js 원본. 수정하지 않는다. 버전을 바꿀 때는 공식 배포본으로 교체한다.
+- `lib/nhis.ts`의 `NHIS_RATES`, `NHIS_PAY_LIMITS`: 연도별 공단 기준값. 고시 근거 없이 바꾸지 않는다.
+- `.claude/settings.local.json`: 개인 설정. 커밋하지 않는다.
+
+## 6. 작업 완료 기준
+
+- [ ] `npx tsc --noEmit` 오류 없음
+- [ ] `npm run lint` 오류 없음
+- [ ] `npm run build` 성공
+- [ ] 바뀐 화면을 브라우저에서 직접 확인(콘솔 오류 없음). 확인 못 한 부분은 보고에 명시
+- [ ] 계산 로직을 바꿨으면 검산 예시 첨부
+- [ ] 개인정보가 담긴 파일이나 값이 diff에 없음
+- [ ] 사용자에게 보이는 변경은 `CHANGELOG.md`에 기록
+- [ ] `main`에 직접 커밋하지 않고 작업 브랜치에서 커밋
