@@ -44,39 +44,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 .band { background: var(--band); color: var(--band-ink); padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .band-in { max-width: 1480px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
 .band h1 { font-size: 1.12rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
-.logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; flex: none; transition: filter .15s; }
-.logo:hover { filter: brightness(1.15); }
-.logo svg { width: 16px; height: 16px; }
 
-/* 왼쪽 사이드바 + 본문 */
-.shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; }
 .content { min-width: 0; }
-.sidebar { position: sticky; top: 0; align-self: start; min-height: calc(100vh - 47px); background: var(--panel); border-right: 1px solid var(--line); padding: 14px 10px; display: grid; align-content: start; gap: 8px; }
-.side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
-.side-head h2 { margin: 0; font-size: 0.92rem; font-weight: 700; color: var(--muted); }
-.side-add { font-size: 0.8rem; font-weight: 700; color: var(--accent); text-decoration: none; border-radius: 6px; padding: 2px 8px; }
-.side-add:hover { background: var(--accent-soft); }
-.side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.side-list li { display: flex; align-items: center; border-radius: 8px; }
-.side-list li:hover { background: var(--head); }
-.side-list li a { flex: 1; min-width: 0; color: var(--ink); text-decoration: none; font-size: 0.9rem; padding: 7px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-list li.cur a { font-weight: 600; }
-.side-list li.on { background: var(--accent-soft); }
-.side-list li.on a { color: var(--accent); font-weight: 700; }
-.side-list .x { visibility: hidden; }
-.side-list li:hover .x, .side-list .x:focus-visible { visibility: visible; }
-.side-empty { padding: 0 6px; }
-@media (max-width: 760px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: static; min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
-}
-.panel.start { max-width: 560px; }
-.members-table { min-width: 560px; }
-.members-table td { height: auto; }
-.members-table th:first-child { width: 60px; }
-.member-now { margin-left: auto; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; font: inherit; font-weight: 700; font-size: 0.92rem; color: var(--band-ink); background: rgba(255, 255, 255, .1); border: 0; border-radius: 999px; padding: 4px 14px 4px 6px; cursor: pointer; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.member-now:hover { background: rgba(255, 255, 255, .18); }
-.member-now .k { font-size: 0.74rem; font-weight: 600; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 1px 8px; }
 main { padding-block: 14px 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .layout { max-width: 1480px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 0.78fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 1180px) { .layout { grid-template-columns: minmax(0, 290px) minmax(0, 1fr); } .col.c3 { grid-column: 1 / -1; } }
@@ -166,6 +135,15 @@ input:focus-visible, button:focus-visible, .drop:focus-visible { outline: 2px so
 .settle-box:has(.s.refund) .v { color: var(--refund); }
 .s.refund { background: var(--refund); color: var(--panel); }
 .s.zero { background: var(--line); color: var(--ink); }
+.calc-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sum-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.sum-table th, .sum-table td { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: right; }
+.sum-table th:first-child { text-align: left; font-weight: 600; color: var(--muted); }
+.sum-table thead th { background: var(--head); font-size: 0.84rem; color: var(--muted); }
+.sum-table td { font-family: var(--font-num); font-weight: 600; }
+.sum-table tfoot th, .sum-table tfoot td { border-bottom: 0; background: var(--head); font-size: 1.05rem; }
+.sum-table td.pay { color: var(--pay); }
+.sum-table td.refund { color: var(--refund); }
 
 /* 엑셀 붙여넣기 시트 */
 .xl-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }

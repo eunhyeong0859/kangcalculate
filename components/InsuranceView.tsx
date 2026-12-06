@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { fmt, numOf, signed } from "@/lib/format";
 import { nextDay, nhisSettle } from "@/lib/nhis";
 import { parsePage, type ParseCfg, type Parsed, type Period, type TextContent } from "@/lib/parser";
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
+import { createClient } from "@/lib/supabase/client";
 import { useStored } from "@/lib/useStored";
 import { CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
 
@@ -60,88 +61,85 @@ const xlEff = (g: XlRow, c: XlCol, manual: Record<string, string>): number | nul
   return d === "" || d === "-" ? null : Number(d);
 };
 
-export default function InsuranceView() {
-  const [nontax, setNontax] = useStored<string[]>("nontax", DEFAULT_NONTAX);
-  const [rows, setRows] = useState<RowSrc[]>([]);
-  const [files, setFiles] = useState<UploadEntry[]>([]);
-  const [manual, setManual] = useState<Partial<Record<FieldKey, string>>>({});
-  const [xlManual, setXlManual] = useState<Record<string, string>>({});
-  const [mode, setMode] = useState<"year" | "retire" | null>(null);
-  const [ntInput, setNtInput] = useState("");
-  const [toast, showToast] = useToast();
+// 연말정산·퇴직정산은 따로 올리고 고친다. 한쪽으로 바꿔도 다른 쪽 기록은 남는다.
+type Mode = "year" | "retire";
+interface Slot {
+  rows: RowSrc[];
+  files: UploadEntry[];
+  manual: Partial<Record<FieldKey, string>>;
+  xlManual: Record<string, string>;
+}
+const EMPTY_SLOT: Slot = { rows: [], files: [], manual: {}, xlManual: {} };
+const EMPTY_SLOTS: Record<Mode, Slot> = { year: EMPTY_SLOT, retire: EMPTY_SLOT };
+const MODE_LABEL: Record<Mode, string> = { year: "연말정산", retire: "퇴직정산" };
 
-  const cfg = useMemo<ParseCfg>(() => ({ ...ALIASES, nontax }), [nontax]);
-  const data = useMemo<Row[]>(() => rows.map((r) => ({ ...r, ...parsePage(r.text, cfg), period: r.period, name: r.name })), [rows, cfg]);
+// 한 정산(연말 또는 퇴직)의 표·입력값·정산 결과를 계산한다
+function computeSlot(slot: Slot, mode: Mode, cfg: ParseCfg, nontax: string[]) {
+  const { rows, manual, xlManual } = slot;
+  const data: Row[] = rows.map((r) => ({ ...r, ...parsePage(r.text, cfg), period: r.period, name: r.name }));
 
   // 정산년도: 직접 입력(4자리) 우선, 없으면 명세서 중 가장 늦은 해
-  const year = useMemo(() => {
+  const year = (() => {
     if (/^\d{4}$/.test(manual.year || "")) return Number(manual.year);
     const ys = data.filter((r) => r.period).map((r) => r.period!.year);
     return ys.length ? Math.max(...ys) : null;
-  }, [data, manual.year]);
+  })();
 
   // ── 엑셀 월별 표
-  const xlGrid = useMemo<XlRow[]>(() => {
-    const items = nontax.slice(0, 3);
-    return Array.from({ length: 12 }, (_, i) => {
-      const m = i + 1;
-      const rs = data.filter((r) => r.period && r.period.year === year && r.period.month === m);
-      const has = rs.length > 0;
-      const sum = (k: "gross" | "health" | "ltc") => (has ? rs.reduce((s, r) => s + (r[k] || 0), 0) : null);
-      const nt = [0, 1, 2].map((j) => {
-        if (!has || !items[j]) return null;
-        return rs.reduce((s, r) => s + (r.nontaxDetail.find((d) => d.name === items[j])?.v || 0), 0);
-      });
-      // 비과세 항목이 4개 이상이면 표에 없는 나머지 비과세도 보수총액 계산에서 빼야 하므로 따로 둔다
-      const ntExtra = has ? rs.reduce((s, r) => s + r.nontax, 0) - nt.reduce<number>((s, v) => s + (v || 0), 0) : 0;
-      return { m, has, gross: sum("gross"), health: sum("health"), ltc: sum("ltc"), nt, ntExtra };
+  const items = nontax.slice(0, 3);
+  const xlGrid: XlRow[] = Array.from({ length: 12 }, (_, i) => {
+    const m = i + 1;
+    const rs = data.filter((r) => r.period && r.period.year === year && r.period.month === m);
+    const has = rs.length > 0;
+    const sum = (k: "gross" | "health" | "ltc") => (has ? rs.reduce((s, r) => s + (r[k] || 0), 0) : null);
+    const nt = [0, 1, 2].map((j) => {
+      if (!has || !items[j]) return null;
+      return rs.reduce((s, r) => s + (r.nontaxDetail.find((d) => d.name === items[j])?.v || 0), 0);
     });
-  }, [data, year, nontax]);
+    // 비과세 항목이 4개 이상이면 표에 없는 나머지 비과세도 보수총액 계산에서 빼야 하므로 따로 둔다
+    const ntExtra = has ? rs.reduce((s, r) => s + r.nontax, 0) - nt.reduce<number>((s, v) => s + (v || 0), 0) : 0;
+    return { m, has, gross: sum("gross"), health: sum("health"), ltc: sum("ltc"), nt, ntExtra };
+  });
 
   // ── 정산 입력값 (명세서에서 읽은 값; 직접 고친 값이 우선)
-  const { auto, left } = useMemo(() => {
-    const inYear = data.filter((r) => r.period && r.period.year === year);
-    const sum = (k: "health" | "ltc") => inYear.reduce((s, r) => s + (r[k] || 0), 0);
-    const taxable = inYear.reduce((s, r) => s + (r.gross != null ? r.gross - (r.nontax || 0) : 0), 0);
-    const freq: Record<string, number> = {};
-    data.forEach((r) => { if (r.hired) freq[r.hired] = (freq[r.hired] || 0) + 1; });
-    const hired = Object.keys(freq).sort((a, b) => freq[b] - freq[a])[0] || "";
-    const left = data.map((r) => r.left).filter(Boolean).sort().pop() || "";
-    const a: Record<FieldKey, string> = {
-      year: year ? String(year) : "",
-      hired,
-      lost: nextDay(left),
-      taxable: inYear.length ? fmt(taxable) : "",
-      months: inYear.length ? String(new Set(inYear.map((r) => r.period!.month)).size) : "",
-      health: inYear.length ? fmt(sum("health")) : "",
-      ltc: inYear.length ? fmt(sum("ltc")) : "",
-    };
-    // 엑셀 월별 표에 직접 입력한 값이 있으면 표의 1~12월 값(직접 입력 우선)으로 다시 더한다
-    if (Object.keys(xlManual).length) {
-      const eff = (g: XlRow, c: XlCol) => xlEff(g, c, xlManual);
-      const ms = xlGrid
-        .map((g) => {
-          const gross = eff(g, "gross"), health = eff(g, "health"), ltc = eff(g, "ltc");
-          const nt = (["nt0", "nt1", "nt2"] as const).reduce((t, c) => t + (eff(g, c) || 0), 0) + g.ntExtra;
-          return { gross, health, ltc, nt, any: g.has || gross != null || health != null || ltc != null };
-        })
-        .filter((x) => x.any);
-      const add = (f: (x: (typeof ms)[number]) => number) => ms.reduce((t, x) => t + f(x), 0);
-      a.taxable = ms.length ? fmt(add((x) => (x.gross != null ? x.gross - x.nt : 0))) : "";
-      a.months = ms.length ? String(ms.length) : "";
-      a.health = ms.length ? fmt(add((x) => x.health || 0)) : "";
-      a.ltc = ms.length ? fmt(add((x) => x.ltc || 0)) : "";
-    }
-    return { auto: a, left };
-  }, [data, year, xlManual, xlGrid]);
+  const inYear = data.filter((r) => r.period && r.period.year === year);
+  const sumK = (k: "health" | "ltc") => inYear.reduce((s, r) => s + (r[k] || 0), 0);
+  const taxable = inYear.reduce((s, r) => s + (r.gross != null ? r.gross - (r.nontax || 0) : 0), 0);
+  const freq: Record<string, number> = {};
+  data.forEach((r) => { if (r.hired) freq[r.hired] = (freq[r.hired] || 0) + 1; });
+  const left = data.map((r) => r.left).filter(Boolean).sort().pop() || "";
+  const auto: Record<FieldKey, string> = {
+    year: year ? String(year) : "",
+    hired: Object.keys(freq).sort((a, b) => freq[b] - freq[a])[0] || "",
+    lost: nextDay(left),
+    taxable: inYear.length ? fmt(taxable) : "",
+    months: inYear.length ? String(new Set(inYear.map((r) => r.period!.month)).size) : "",
+    health: inYear.length ? fmt(sumK("health")) : "",
+    ltc: inYear.length ? fmt(sumK("ltc")) : "",
+  };
+  // 엑셀 월별 표에 직접 입력한 값이 있으면 표의 1~12월 값(직접 입력 우선)으로 다시 더한다
+  if (Object.keys(xlManual).length) {
+    const eff = (g: XlRow, c: XlCol) => xlEff(g, c, xlManual);
+    const ms = xlGrid
+      .map((g) => {
+        const gross = eff(g, "gross"), health = eff(g, "health"), ltc = eff(g, "ltc");
+        const nt = (["nt0", "nt1", "nt2"] as const).reduce((t, c) => t + (eff(g, c) || 0), 0) + g.ntExtra;
+        return { gross, health, ltc, nt, any: g.has || gross != null || health != null || ltc != null };
+      })
+      .filter((x) => x.any);
+    const add = (f: (x: (typeof ms)[number]) => number) => ms.reduce((t, x) => t + f(x), 0);
+    auto.taxable = ms.length ? fmt(add((x) => (x.gross != null ? x.gross - x.nt : 0))) : "";
+    auto.months = ms.length ? String(ms.length) : "";
+    auto.health = ms.length ? fmt(add((x) => x.health || 0)) : "";
+    auto.ltc = ms.length ? fmt(add((x) => x.ltc || 0)) : "";
+  }
 
   const val = (k: FieldKey) => manual[k] ?? auto[k];
-  const m = mode ?? (left || val("lost").trim() ? "retire" : "year");
-
   const hired = val("hired").replace(/\D/g, "");
   const lost = val("lost").replace(/\D/g, "");
+  const retire = mode === "retire";
   const r = nhisSettle({
-    retire: m === "retire",
+    retire,
     year: numOf(val("year")),
     hired,
     lost,
@@ -151,22 +149,104 @@ export default function InsuranceView() {
     paidLtc: numOf(val("ltc")),
   });
   const ready =
-    !!val("year").trim() && /^\d{8}$/.test(hired) && !!val("taxable").trim() && !!numOf(val("months")) && (m === "year" || /^\d{8}$/.test(lost));
+    !!val("year").trim() && /^\d{8}$/.test(hired) && !!val("taxable").trim() && !!numOf(val("months")) && (!retire || /^\d{8}$/.test(lost));
+  const names = [...new Set(data.map((x) => x.name).filter(Boolean))];
+  return { year, xlGrid, auto, val, hired, r, ready, names };
+}
+type Computed = ReturnType<typeof computeSlot>;
+
+const isoDate = (ymd: string) => (/^\d{8}$/.test(ymd) ? `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}` : null);
+
+// 연말정산 결과를 Supabase year_end_settlements 행으로 만든다
+function yearEndRow(slot: Slot, c: Computed) {
+  return {
+    employee_name: c.names[0] || null,
+    settlement_year: numOf(c.val("year")),
+    hire_date: isoDate(c.hired),
+    total_pay: numOf(c.val("taxable")),
+    months_worked: numOf(c.val("months")),
+    paid_health_premium: numOf(c.val("health")),
+    paid_care_premium: numOf(c.val("ltc")),
+    health_settlement: c.r.health,
+    care_settlement: c.r.ltc,
+    monthly: c.xlGrid.map((g) => ({ m: g.m, ...Object.fromEntries(XL_COLS.map((col) => [col, xlEff(g, col, slot.xlManual)])) })),
+    files: slot.files.filter((f) => !f.bad).map((f) => f.name),
+  };
+}
+
+export default function InsuranceView() {
+  const [nontax, setNontax] = useStored<string[]>("nontax", DEFAULT_NONTAX);
+  const [slots, setSlots] = useState<Record<Mode, Slot>>(EMPTY_SLOTS);
+  const [mode, setMode] = useState<Mode>("year");
+  const [showSum, setShowSum] = useState(false);
+  const [saveMsg, setSaveMsg] = useState("");
+  const lastSaved = useRef("");
+  const [ntInput, setNtInput] = useState("");
+  const [toast, showToast] = useToast();
+
+  const cfg = useMemo<ParseCfg>(() => ({ ...ALIASES, nontax }), [nontax]);
+  const calc = useMemo(
+    () => ({ year: computeSlot(slots.year, "year", cfg, nontax), retire: computeSlot(slots.retire, "retire", cfg, nontax) }),
+    [slots, cfg, nontax],
+  );
+
+  const slot = slots[mode];
+  const { xlManual, files } = slot;
+  const { year, xlGrid, val, r, ready } = calc[mode];
+  const m = mode;
+  // 비동기 PDF 읽기가 끝났을 때 그 사이 정산 구분을 바꿨어도 올리기 시작한 쪽에 넣는다
+  const patch = (target: Mode, fn: (s: Slot) => Partial<Slot>) =>
+    setSlots((p) => ({ ...p, [target]: { ...p[target], ...fn(p[target]) } }));
+  const setManual = (fn: (p: Slot["manual"]) => Slot["manual"]) => patch(mode, (s) => ({ manual: fn(s.manual) }));
+  const setXlManual = (fn: (p: Record<string, string>) => Record<string, string>) => patch(mode, (s) => ({ xlManual: fn(s.xlManual) }));
+
   const stateOf = (n: number) => (n > 0 ? "pay" : n < 0 ? "refund" : "zero");
   const stateLabel = (n: number) => (n > 0 ? "추가 납부" : n < 0 ? "환급" : "차액 없음");
 
-  const names = new Set(data.map((x) => x.name).filter(Boolean));
-  const mixedWarning = names.size > 1 ? `서로 다른 직원(${[...names].join(", ")})의 명세서가 섞여 있습니다.` : "";
+  const names = calc[mode].names;
+  const mixedWarning = names.length > 1 ? `서로 다른 직원(${names.join(", ")})의 명세서가 섞여 있습니다.` : "";
+
+  // ── 연말정산 보험료 저장 (같은 내용은 다시 저장하지 않는다)
+  async function saveYearEnd() {
+    if (!calc.year.ready) return;
+    const row = yearEndRow(slots.year, calc.year);
+    const key = JSON.stringify(row);
+    if (key === lastSaved.current) return;
+    lastSaved.current = key;
+    setSaveMsg("연말정산 보험료 저장 중…");
+    const { error } = await createClient().from("year_end_settlements").insert(row);
+    if (error) {
+      lastSaved.current = "";
+      setSaveMsg("연말정산 보험료를 저장하지 못했습니다: " + error.message);
+    } else setSaveMsg("연말정산 보험료를 저장했습니다.");
+  }
+
+  function changeMode(next: Mode) {
+    if (next === mode) return;
+    if (next === "retire") void saveYearEnd();
+    setMode(next);
+  }
+
+  function finish() {
+    if (!calc.year.ready || !calc.retire.ready) {
+      const miss = (["year", "retire"] as const).filter((k) => !calc[k].ready).map((k) => MODE_LABEL[k]);
+      showToast(`${miss.join("·")} 입력값이 아직 부족합니다.`);
+      return;
+    }
+    void saveYearEnd();
+    setShowSum(true);
+  }
 
   // ── PDF 올리기
   async function handleFiles(list: FileList) {
     const pdfs = [...list].filter(isPdf);
     if (!pdfs.length) { showToast("PDF 파일만 올릴 수 있습니다."); return; }
+    const target = mode;
     for (const f of pdfs) {
       const id = Date.now() + Math.random();
       const setStatus = (status: string, bad?: boolean) =>
-        setFiles((prev) => prev.map((x) => (x.id === id ? { ...x, status, bad } : x)));
-      setFiles((prev) => [...prev, { id, name: f.name, status: "읽는 중…" }]);
+        patch(target, (s) => ({ files: s.files.map((x) => (x.id === id ? { ...x, status, bad } : x)) }));
+      patch(target, (s) => ({ files: [...s.files, { id, name: f.name, status: "읽는 중…" }] }));
       try {
         const pages = await readPdfPages(f);
         const found: RowSrc[] = [];
@@ -175,14 +255,14 @@ export default function InsuranceView() {
           if (p.gross == null && p.health == null && p.ltc == null) return;
           found.push({ id: id + i / 100, file: f.name, page: i + 1, text, period: p.period, name: p.name });
         });
-        setRows((prev) => {
-          let next = prev;
+        patch(target, (s) => {
+          let next = s.rows;
           for (const n of found) {
             // 같은 사람·같은 달 명세서를 다시 올리면 앞의 것을 바꾼다
             if (n.period) next = next.filter((x) => !(x.period && x.period.year === n.period!.year && x.period.month === n.period!.month && (x.name || "") === (n.name || "")));
             next = [...next, n];
           }
-          return next;
+          return { rows: next };
         });
         if (found.length) setStatus(`${found.length}개월 읽음`);
         else setStatus("항목을 찾지 못함", true);
@@ -193,8 +273,9 @@ export default function InsuranceView() {
   }
   usePageDrop(handleFiles);
 
+  // 연말정산·퇴직정산 기록과 합계를 모두 비운다
   function reset() {
-    setRows([]); setFiles([]); setManual({}); setXlManual({}); setMode(null);
+    setSlots(EMPTY_SLOTS); setMode("year"); setShowSum(false); setSaveMsg(""); lastSaved.current = "";
   }
 
   // ── 엑셀 월별 표 편집
@@ -327,9 +408,12 @@ export default function InsuranceView() {
                 <Ico><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4" /></Ico>
                 정산보험료
               </h2>
+              <div className="calc-tools">
               <div className="seg" role="radiogroup" aria-label="정산 구분">
-                <label><input type="radio" name="mode" value="year" checked={m === "year"} onChange={() => setMode("year")} />연말정산</label>
-                <label><input type="radio" name="mode" value="retire" checked={m === "retire"} onChange={() => setMode("retire")} />퇴직정산</label>
+                <label><input type="radio" name="mode" value="year" checked={m === "year"} onChange={() => changeMode("year")} />연말정산</label>
+                <label><input type="radio" name="mode" value="retire" checked={m === "retire"} onChange={() => changeMode("retire")} />퇴직정산</label>
+              </div>
+              <button className="btn" type="button" onClick={finish}>업로드 완료</button>
               </div>
             </div>
             <div className="settle">
@@ -342,6 +426,36 @@ export default function InsuranceView() {
                 <span className={"v" + (ready ? " ready" : "")}>{ready ? signed(r.ltc) : "–"}</span>
               </div>
             </div>
+            {saveMsg && <p className="hint" role="status">{saveMsg}</p>}
+            {showSum && (
+              <table className="sum-table" aria-label="연말정산·퇴직정산 합계">
+                <thead>
+                  <tr><th>구분</th><th>건강보험 정산</th><th>장기요양 정산</th></tr>
+                </thead>
+                <tbody>
+                  {(["year", "retire"] as const).map((k) => (
+                    <tr key={k}>
+                      <th>{MODE_LABEL[k]}</th>
+                      <td>{calc[k].ready ? signed(calc[k].r.health) : "–"}</td>
+                      <td>{calc[k].ready ? signed(calc[k].r.ltc) : "–"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  {(() => {
+                    const ok = calc.year.ready && calc.retire.ready;
+                    const h = calc.year.r.health + calc.retire.r.health, l = calc.year.r.ltc + calc.retire.r.ltc;
+                    return (
+                      <tr>
+                        <th>합계</th>
+                        <td className={ok ? stateOf(h) : ""}>{ok ? signed(h) + " 원" : "–"}</td>
+                        <td className={ok ? stateOf(l) : ""}>{ok ? signed(l) + " 원" : "–"}</td>
+                      </tr>
+                    );
+                  })()}
+                </tfoot>
+              </table>
+            )}
           </section>
         </div>
 
@@ -401,7 +515,7 @@ export default function InsuranceView() {
             </div>
             <div className="xl-foot">
               <div className="legend"><span><i></i>명세서에서 읽은 값</span><span><i className="e"></i>직접 입력한 값</span></div>
-              <button className="btn quiet" type="button" hidden={!Object.keys(xlManual).length} onClick={() => { setXlManual({}); clearFormOverrides(); }}>직접 입력 지우기</button>
+              <button className="btn quiet" type="button" hidden={!Object.keys(xlManual).length} onClick={() => { setXlManual(() => ({})); clearFormOverrides(); }}>직접 입력 지우기</button>
             </div>
           </section>
         </div>

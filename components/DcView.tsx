@@ -9,7 +9,6 @@ import { downloadDcPdf } from "@/lib/dcPdf";
 import { digits, fmt } from "@/lib/format";
 import { parsePage } from "@/lib/parser";
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
-import { useCurrentMember } from "@/lib/members";
 import { useStored } from "@/lib/useStored";
 import { ConfirmButton, CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
 
@@ -23,7 +22,6 @@ const WORKER_KEYS: WorkerKey[] = ["name", "rrn", "hired", "left"];
 export default function DcView() {
   const [saved, setSaved] = useStored("dc", DEFAULT_SAVED);
   const company = saved.company || "";
-  const member = useCurrentMember();
   const [dc, setDcState] = useState<DcState>(emptyDc);
   const dcRef = useRef(dc);
   const [files, setFiles] = useState<UploadEntry[]>([]);
@@ -83,7 +81,7 @@ export default function DcView() {
             };
           });
           if (skipped) { outside++; continue; }
-          if (r.company && !member) setSaved({ company: r.company }); // 회원사를 골랐으면 그 이름을 유지
+          if (r.company) setSaved({ company: r.company });
           lastYear = period.year;
           found++;
         }
