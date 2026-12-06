@@ -4,7 +4,7 @@
 
 ## 1. 프로젝트 목적
 
-급여 담당자용 브라우저 도구. 급여명세서 PDF를 브라우저 안에서 읽어 정산 입력값을 만들고, 결과를 엑셀 정산표에 붙여넣기 좋게 복사한다. 데이터는 서버로 보내지 않는다.
+급여 담당자용 브라우저 도구. 급여명세서 PDF를 브라우저 안에서 읽어 정산 입력값을 만들고, 결과를 엑셀 정산표에 붙여넣기 좋게 복사한다. 명세서 PDF는 서버로 보내지 않는다. 회원사·구성원 데이터는 Supabase에 저장할 예정이며, 어떤 항목을 저장할지는 정해지지 않음 (확인 필요).
 
 - `/` 회원사 입력(시작 화면): 회원사를 입력하면 `/companies/[name]` 구성원 목록으로 이동. 왼쪽 사이드바에 회원사 목록
 - `/companies/[name]` 구성원 목록: 아직 빈 틀. 구성원 데이터는 DB 작업 때 연결 (확인 필요)
@@ -18,6 +18,7 @@
 - Next.js 16.5 (App Router, Turbopack). `cacheComponents`, `partialPrefetching` 켜짐
 - React 19.3, TypeScript 5 (strict)
 - ESLint 10 + `eslint-config-next`
+- Supabase (`@supabase/supabase-js`, `@supabase/ssr`): 클라이언트 헬퍼는 `lib/supabase/`(server·client·proxy). 프로젝트 MCP 서버는 `.mcp.json`. 아직 화면에서 쓰지 않음
 - pdf.js (Mozilla, 2023년 빌드 3.x로 추정, 확인 필요): `public/lib/`에 원본 파일로 두고 런타임에 불러옴
 - 폰트: `next/font/google`의 IBM Plex Sans KR, IBM Plex Mono
 - 스타일: `app/globals.css` 단일 파일(원본 style.css 이식)
@@ -61,10 +62,12 @@ Next.js
 
 ## 5. 보안상 주의할 파일
 
-- `.env*`: 현재 없음. 생기더라도 읽거나 커밋하지 않는다(`.gitignore`, `.claude/settings.json`에서 차단).
+- `.env.local`: Supabase URL과 publishable 키. 커밋하지 않는다(`.gitignore`). Claude는 읽고 쓸 수 없다(`.claude/settings.json`에서 차단) — 값이 바뀌면 사람이 직접 고친다.
+- Supabase secret/service_role 키: 코드, `NEXT_PUBLIC_` 변수, 클라이언트 번들에 절대 넣지 않는다. publishable 키만 브라우저에 노출해도 된다.
+- Supabase 테이블: 행 수준 보안(RLS)을 켜지 않은 테이블을 만들지 않는다. 테이블 생성·마이그레이션·데이터 삭제는 사람에게 확인받고 실행한다.
 - 급여명세서 PDF, 엑셀 정산표: 실명·주민번호·임금이 들어 있다. 저장소, 커밋, 로그, 테스트 데이터, 스크린샷에 넣지 않는다. 예시는 가짜 값으로 만든다.
 - `localStorage`: 회원사 목록·선택(`members`), 회사명(`dc`), 비과세 항목(`nontax`)만 저장한다. 근로자 명단·주민번호·임금은 메모리에만 둔다.
-- 외부 요청: 분석 도구, 외부 API, CDN 스크립트를 추가하지 않는다(폰트는 빌드 때 자체 호스팅됨).
+- 외부 요청: Supabase 외에는 분석 도구, 외부 API, CDN 스크립트를 추가하지 않는다(폰트는 빌드 때 자체 호스팅됨).
 - `public/lib/`: pdf.js 원본. 수정하지 않는다. 버전을 바꿀 때는 공식 배포본으로 교체한다.
 - `lib/nhis.ts`의 `NHIS_RATES`, `NHIS_PAY_LIMITS`: 연도별 공단 기준값. 고시 근거 없이 바꾸지 않는다.
 - `.claude/settings.local.json`: 개인 설정. 커밋하지 않는다.
