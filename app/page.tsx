@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import CompanyStart from "@/components/CompanyStart";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "회원사 입력" };
-
+// 시작 화면은 급여명세서 보험료 합산기
 export default function Home() {
-  return <CompanyStart />;
+  redirect("/insurance");
 }
