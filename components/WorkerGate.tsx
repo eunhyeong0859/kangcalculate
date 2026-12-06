@@ -1,11 +1,11 @@
 "use client";
 
+import { Fragment } from "react";
 import { useWorkers } from "@/lib/workers";
-import InsuranceView from "./InsuranceView";
 
-// 왼쪽에서 자기 이름을 골라야 보험료 합산기를 쓸 수 있다.
-// 이름을 바꾸면 화면을 새로 시작한다(다른 사람의 업로드와 섞이지 않게).
-export default function InsuranceGate() {
+// 왼쪽에서 자기 이름을 골라야 화면을 쓸 수 있다.
+// 이름을 바꾸면 화면을 새로 시작한다(다른 사람의 작업과 섞이지 않게).
+export default function WorkerGate({ children }: { children: React.ReactNode }) {
   const { current, loaded } = useWorkers();
   if (!current) {
     return (
@@ -16,5 +16,5 @@ export default function InsuranceGate() {
       </main>
     );
   }
-  return <InsuranceView key={current.id} workerId={current.id} />;
+  return <Fragment key={current.id}>{children}</Fragment>;
 }

@@ -7,6 +7,7 @@ import { parsePage, type ParseCfg, type Parsed, type Period, type TextContent } 
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
 import { createClient } from "@/lib/supabase/client";
 import { useStored } from "@/lib/useStored";
+import { useWorkers } from "@/lib/workers";
 import { CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
 
 const DEFAULT_NONTAX = ["식대"];
@@ -168,7 +169,7 @@ type Computed = ReturnType<typeof computeSlot>;
 const isoDate = (ymd: string) => (/^\d{8}$/.test(ymd) ? `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}` : null);
 
 // 연말정산 결과를 Supabase year_end_settlements 행으로 만든다
-function yearEndRow(slot: Slot, c: Computed, workerId: string) {
+function yearEndRow(slot: Slot, c: Computed, workerId: string | null) {
   return {
     worker_id: workerId,
     employee_name: c.names[0] || null,
@@ -185,7 +186,9 @@ function yearEndRow(slot: Slot, c: Computed, workerId: string) {
   };
 }
 
-export default function InsuranceView({ workerId }: { workerId: string }) {
+// WorkerGate 안에서만 쓰므로 작업자가 늘 골라져 있다
+export default function InsuranceView() {
+  const workerId = useWorkers().current?.id ?? null;
   const [nontax, setNontax] = useStored<string[]>("nontax", DEFAULT_NONTAX);
   const [slots, setSlots] = useState<Record<Mode, Slot>>(EMPTY_SLOTS);
   const [mode, setMode] = useState<Mode>("year");
