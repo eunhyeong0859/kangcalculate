@@ -44,8 +44,24 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 .band { background: var(--band); color: var(--band-ink); padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .band-in { max-width: 1480px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
 .band h1 { font-size: 1.12rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
-.logo { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
-.logo svg { width: 16px; height: 16px; }
+.logo { width: 26px; height: 26px; border-radius: 7px; border: 0; padding: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; flex: none; cursor: pointer; transition: filter .15s; }
+.logo:hover, .logo[aria-expanded="true"] { filter: brightness(1.15); }
+.logo svg { width: 16px; height: 16px; transition: transform .15s; }
+.logo[aria-expanded="true"] svg { transform: rotate(45deg); }
+
+/* 회원사 선택 (+ 메뉴) */
+.member-box { position: relative; flex: none; }
+.member-menu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: 280px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(20, 35, 32, .18); padding: 12px; display: grid; gap: 10px; }
+.member-title { font-size: 0.9rem; }
+.member-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 240px; overflow-y: auto; }
+.member-list li { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
+.member-list li:hover { background: var(--head); }
+.member-list li.on { background: var(--accent-soft); }
+.member-pick { flex: 1; min-width: 0; font: inherit; font-size: 0.9rem; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 6px 8px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-list li.on .member-pick { color: var(--accent); font-weight: 700; }
+.member-now { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font: inherit; font-weight: 700; font-size: 0.92rem; color: var(--band-ink); background: rgba(255, 255, 255, .1); border: 0; border-radius: 999px; padding: 4px 14px 4px 6px; cursor: pointer; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-now:hover { background: rgba(255, 255, 255, .18); }
+.member-now .k { font-size: 0.74rem; font-weight: 600; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 1px 8px; }
 main { padding-block: 14px 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .layout { max-width: 1480px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 0.78fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 1180px) { .layout { grid-template-columns: minmax(0, 290px) minmax(0, 1fr); } .col.c3 { grid-column: 1 / -1; } }
