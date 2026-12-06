@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { fmt, numOf, signed } from "@/lib/format";
-import { nextDay, nhisSettle } from "@/lib/nhis";
+import { nextDay, nhisSettle, settleError } from "@/lib/nhis";
 import { parsePage, type ParseCfg, type Parsed, type Period, type TextContent } from "@/lib/parser";
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
 import { createClient } from "@/lib/supabase/client";
@@ -31,6 +31,8 @@ const FIELDS = [
   { k: "year", label: "정산년도", sub: "4자리" },
   { k: "hired", label: "입사일", sub: "숫자 8자리" },
   { k: "lost", label: "상실일", sub: "퇴사일 다음 날 8자리" },
+  { k: "rest", label: "휴직일", sub: "있을 때만 · 8자리" },
+  { k: "back", label: "복직일", sub: "있을 때만 · 8자리" },
   { k: "taxable", label: "정산년도 보수총액", main: true },
   { k: "months", label: "정산년도 근무월수" },
   { k: "health", label: "납부한 보험료 · 건강" },
@@ -112,6 +114,8 @@ function computeSlot(slot: Slot, mode: Mode, cfg: ParseCfg, nontax: string[]) {
     year: year ? String(year) : "",
     hired: Object.keys(freq).sort((a, b) => freq[b] - freq[a])[0] || "",
     lost: nextDay(left),
+    rest: "",
+    back: "",
     taxable: inYear.length ? fmt(taxable) : "",
     months: inYear.length ? String(new Set(inYear.map((r) => r.period!.month)).size) : "",
     health: inYear.length ? fmt(sumK("health")) : "",
@@ -138,28 +142,35 @@ function computeSlot(slot: Slot, mode: Mode, cfg: ParseCfg, nontax: string[]) {
   const hired = val("hired").replace(/\D/g, "");
   const lost = val("lost").replace(/\D/g, "");
   const retire = mode === "retire";
-  const r = nhisSettle({
+  const input = {
     retire,
     year: numOf(val("year")),
     hired,
     lost,
+    rest: val("rest").replace(/\D/g, ""),
+    back: val("back").replace(/\D/g, ""),
     total: numOf(val("taxable")),
     months: numOf(val("months")),
     paidHealth: numOf(val("health")),
     paidLtc: numOf(val("ltc")),
-  });
-  const ready =
+  };
+  const r = nhisSettle(input);
+  const filled =
     !!val("year").trim() && /^\d{8}$/.test(hired) && !!val("taxable").trim() && !!numOf(val("months")) && (!retire || /^\d{8}$/.test(lost));
+  // 다 채웠는데 공단 계산기가 받지 않는 값이면 결과 대신 안내 문구를 보여 준다
+  const problem = filled ? settleError(input) : "";
+  const ready = filled && !problem;
   const names = [...new Set(data.map((x) => x.name).filter(Boolean))];
-  return { year, xlGrid, auto, val, hired, r, ready, names };
+  return { year, xlGrid, auto, val, hired, r, ready, problem, names };
 }
 type Computed = ReturnType<typeof computeSlot>;
 
 const isoDate = (ymd: string) => (/^\d{8}$/.test(ymd) ? `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}` : null);
 
 // 연말정산 결과를 Supabase year_end_settlements 행으로 만든다
-function yearEndRow(slot: Slot, c: Computed) {
+function yearEndRow(slot: Slot, c: Computed, workerId: string) {
   return {
+    worker_id: workerId,
     employee_name: c.names[0] || null,
     settlement_year: numOf(c.val("year")),
     hire_date: isoDate(c.hired),
@@ -174,7 +185,7 @@ function yearEndRow(slot: Slot, c: Computed) {
   };
 }
 
-export default function InsuranceView() {
+export default function InsuranceView({ workerId }: { workerId: string }) {
   const [nontax, setNontax] = useStored<string[]>("nontax", DEFAULT_NONTAX);
   const [slots, setSlots] = useState<Record<Mode, Slot>>(EMPTY_SLOTS);
   const [mode, setMode] = useState<Mode>("year");
@@ -192,7 +203,7 @@ export default function InsuranceView() {
 
   const slot = slots[mode];
   const { xlManual, files } = slot;
-  const { year, xlGrid, val, r, ready } = calc[mode];
+  const { year, xlGrid, val, r, ready, problem } = calc[mode];
   const m = mode;
   // 비동기 PDF 읽기가 끝났을 때 그 사이 정산 구분을 바꿨어도 올리기 시작한 쪽에 넣는다
   const patch = (target: Mode, fn: (s: Slot) => Partial<Slot>) =>
@@ -209,7 +220,7 @@ export default function InsuranceView() {
   // ── 연말정산 보험료 저장 (같은 내용은 다시 저장하지 않는다)
   async function saveYearEnd() {
     if (!calc.year.ready) return;
-    const row = yearEndRow(slots.year, calc.year);
+    const row = yearEndRow(slots.year, calc.year, workerId);
     const key = JSON.stringify(row);
     if (key === lastSaved.current) return;
     lastSaved.current = key;
@@ -426,6 +437,7 @@ export default function InsuranceView() {
                 <span className={"v" + (ready ? " ready" : "")}>{ready ? signed(r.ltc) : "–"}</span>
               </div>
             </div>
+            {problem && <p className="settle-problem" role="alert">{problem}</p>}
             {saveMsg && <p className="hint" role="status">{saveMsg}</p>}
             {showSum && (
               <table className="sum-table" aria-label="연말정산·퇴직정산 합계">

@@ -45,7 +45,29 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 .band-in { max-width: 1480px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
 .band h1 { font-size: 1.12rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
 
+/* 왼쪽 작업자 사이드바 + 본문 */
+.shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: start; }
 .content { min-width: 0; }
+.sidebar { position: sticky; top: 0; align-self: start; min-height: calc(100vh - 47px); background: var(--panel); border-right: 1px solid var(--line); padding: 14px 10px; display: grid; align-content: start; gap: 8px; }
+.side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
+.side-head h2 { margin: 0; font-size: 0.92rem; font-weight: 700; color: var(--muted); }
+.side-leave { font: inherit; font-size: 0.78rem; font-weight: 700; color: var(--muted); background: transparent; border: 0; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+.side-leave:hover { color: var(--pay); background: var(--pay-soft); }
+.side-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.side-list li { display: flex; align-items: center; border-radius: 8px; }
+.side-list li:hover { background: var(--head); }
+.side-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font: inherit; font-size: 0.9rem; color: var(--ink); background: transparent; border: 0; text-align: left; padding: 7px 8px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-name:disabled { cursor: not-allowed; color: var(--muted); }
+.side-name .tag { margin-left: auto; font-size: 0.7rem; font-weight: 700; color: var(--muted); background: var(--line); border-radius: 999px; padding: 1px 7px; }
+.side-list li.on { background: var(--accent-soft); }
+.side-list li.on .side-name { color: var(--accent); font-weight: 700; }
+.side-list .x { visibility: hidden; }
+.side-list li:hover .x, .side-list .x:focus-visible { visibility: visible; }
+.side-empty { padding: 0 6px; }
+@media (max-width: 760px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { position: static; min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
+}
 main { padding-block: 14px 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .layout { max-width: 1480px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 0.78fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 1180px) { .layout { grid-template-columns: minmax(0, 290px) minmax(0, 1fr); } .col.c3 { grid-column: 1 / -1; } }
@@ -135,6 +157,7 @@ input:focus-visible, button:focus-visible, .drop:focus-visible { outline: 2px so
 .settle-box:has(.s.refund) .v { color: var(--refund); }
 .s.refund { background: var(--refund); color: var(--panel); }
 .s.zero { background: var(--line); color: var(--ink); }
+.settle-problem { margin: 0; font-size: 0.86rem; font-weight: 600; color: var(--pay); }
 .calc-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sum-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .sum-table th, .sum-table td { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: right; }
@@ -172,6 +195,15 @@ input:focus-visible, button:focus-visible, .drop:focus-visible { outline: 2px so
 .nav a { color: var(--band-ink); text-decoration: none; font-weight: 600; font-size: 0.95rem; padding: 5px 12px; border-radius: 8px; opacity: .7; transition: opacity .15s, background .15s; }
 .nav a:hover { opacity: 1; background: rgba(255, 255, 255, .08); }
 .nav a[aria-current="page"] { opacity: 1; background: rgba(255, 255, 255, .14); box-shadow: inset 0 -2px 0 var(--accent); }
+.nav-item { display: inline-flex; align-items: center; gap: 2px; }
+.nav-add { width: 26px; height: 26px; border-radius: 7px; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; transition: filter .15s; }
+.nav-add:hover { filter: brightness(1.15); }
+.nav-add svg { width: 15px; height: 15px; }
+.worker-add { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.worker-add input { width: 140px; padding: 4px 10px; }
+.worker-msg { font-size: 0.8rem; color: #ffd2cc; }
+.worker-now { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 0.92rem; color: var(--band-ink); background: rgba(255, 255, 255, .1); border-radius: 999px; padding: 4px 14px 4px 6px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.worker-now .k { font-size: 0.74rem; font-weight: 600; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 1px 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* 퇴직연금 DC형 화면: 위 3칸(설정·PDF·요약) + 아래 전체 폭 산정표 */
