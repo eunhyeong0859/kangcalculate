@@ -2,13 +2,15 @@
 
 import { useStored } from "./useStored";
 
-// 회원사 목록과 지금 작업 중인 회원사. 이 브라우저(localStorage)에만 저장한다.
+// 회원사 목록과 지금 작업 중인 회원사. DB 연결 전까지 이 브라우저(localStorage)에만 저장한다.
 export interface Members {
   list: string[];
   current: string | null;
 }
 const EMPTY: Members = { list: [], current: null };
 const DC_DEFAULT = { company: "" };
+
+export const companyHref = (name: string) => `/companies/${encodeURIComponent(name)}`;
 
 export function useMembers() {
   const [members, setMembers] = useStored<Members>("members", EMPTY);
@@ -19,12 +21,14 @@ export function useMembers() {
     setMembers({ ...members, current: name });
     setDc({ company: name });
   };
-  const add = (raw: string) => {
+  // 추가하고 바로 선택한다. 이미 있으면 선택만. 정리된 이름을 돌려준다.
+  const add = (raw: string): string => {
     const name = raw.trim();
-    if (!name) return;
+    if (!name) return "";
     const list = members.list.includes(name) ? members.list : [...members.list, name];
     setMembers({ list, current: name });
     setDc({ company: name });
+    return name;
   };
   const remove = (name: string) =>
     setMembers({ list: members.list.filter((x) => x !== name), current: members.current === name ? null : members.current });

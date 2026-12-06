@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import InsuranceView from "@/components/InsuranceView";
+import CompanyStart from "@/components/CompanyStart";
 
-export const metadata: Metadata = { title: "급여명세서 보험료 합산기" };
+export const metadata: Metadata = { title: "회원사 입력" };
 
 export default function Home() {
-  return <InsuranceView />;
+  return <CompanyStart />;
 }
