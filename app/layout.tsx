@@ -31,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={`${plexKr.variable} ${plexMono.variable}`}>
       <body>
+        <a className="skip" href="#main">본문으로 건너뛰기</a>
         <WorkerProvider>
           {/* 현재 주소(usePathname)를 읽으므로 Suspense로 감싼다 */}
           <Suspense fallback={<header className="band"><div className="band-in" /></header>}>
@@ -38,7 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Suspense>
           <div className="shell">
             <Sidebar />
-            <div className="content">{children}</div>
+            <div className="content" id="main" tabIndex={-1}>{children}</div>
           </div>
         </WorkerProvider>
       </body>

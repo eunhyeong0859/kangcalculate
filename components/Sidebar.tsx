@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useWorkers } from "@/lib/workers";
 import { ConfirmButton, useToast } from "./ui";
 
@@ -7,6 +8,7 @@ import { ConfirmButton, useToast } from "./ui";
 export default function Sidebar() {
   const { workers, current, loaded, error, select, leave, remove } = useWorkers();
   const [msg, say] = useToast(); // 3초 뒤 사라지고, 새 안내가 오면 이전 타이머는 취소
+  const [pending, setPending] = useState<string | null>(null); // 고르는 중인 이름 (서버 응답 전 두 번 누름 방지)
 
   return (
     <aside className="sidebar" aria-labelledby="h-side">
@@ -29,11 +31,16 @@ export default function Sidebar() {
                   className="side-name"
                   aria-current={on ? "true" : undefined}
                   disabled={w.in_use}
-                  title={w.in_use ? "다른 사람이 작업 중" : on ? "작업 중" : "이 이름으로 작업하기"}
-                  onClick={async () => say(await select(w.id))}
+                  aria-busy={pending === w.id || undefined}
+                  title={`${w.name} · ` + (w.in_use ? "다른 사람이 작업 중" : on ? "작업 중" : "이 이름으로 작업하기")}
+                  onClick={async () => {
+                    if (pending) return;
+                    setPending(w.id);
+                    try { say(await select(w.id)); } finally { setPending(null); }
+                  }}
                 >
                   {w.name}
-                  {w.in_use && <span className="tag">사용 중</span>}
+                  {w.in_use ? <span className="tag">사용 중</span> : pending === w.id && <span className="tag">여는 중…</span>}
                 </button>
                 {!w.in_use && (
                   <ConfirmButton className="x" label="×" confirmLabel="삭제?" aria-label={`${w.name} 삭제`} onConfirm={async () => say(await remove(w.id))} />

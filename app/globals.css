@@ -48,7 +48,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 /* 왼쪽 작업자 사이드바 + 본문 */
 .shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: start; }
 .content { min-width: 0; }
-.sidebar { position: sticky; top: 0; align-self: start; min-height: calc(100vh - 47px); background: var(--panel); border-right: 1px solid var(--line); padding: 14px 10px; display: grid; align-content: start; gap: 8px; }
+.sidebar { position: sticky; top: 0; align-self: start; min-height: calc(100vh - 47px); min-height: calc(100dvh - 47px); background: var(--panel); border-right: 1px solid var(--line); padding: 14px 10px; display: grid; align-content: start; gap: 8px; }
 .side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; }
 .side-head h2 { margin: 0; font-size: 0.92rem; font-weight: 700; color: var(--muted); }
 .side-leave { font: inherit; font-size: 0.78rem; font-weight: 700; color: var(--muted); background: transparent; border: 0; border-radius: 6px; padding: 0 8px; min-height: 26px; cursor: pointer; }
@@ -58,6 +58,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 .side-list li:hover { background: var(--head); }
 .side-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font: inherit; font-size: 0.9rem; color: var(--ink); background: transparent; border: 0; text-align: left; padding: 7px 8px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-name:disabled { cursor: not-allowed; color: var(--muted); }
+.side-name[aria-busy] { cursor: progress; }
 .side-name .tag { margin-left: auto; font-size: 0.7rem; font-weight: 700; color: var(--muted); background: var(--line); border-radius: 999px; padding: 1px 7px; }
 .side-list li.on { background: var(--accent-soft); }
 .side-list li.on .side-name { color: var(--accent); font-weight: 700; }
@@ -99,6 +100,9 @@ input:focus-visible, button:focus-visible, .drop:focus-visible { outline: 2px so
 
 .btn { font: inherit; font-weight: 600; font-size: 0.86rem; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; transition: background .15s, color .15s; }
 .btn svg { width: 14px; height: 14px; flex: none; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn:not(:disabled):active, .x:active, .pdf1:not(:disabled):active, .chip button:active, .suggest button:active, .side-leave:active { transform: translateY(1px); }
+button, a, label, input { touch-action: manipulation; }
 .btn.ghost { background: var(--panel); color: var(--accent); border-color: var(--cell-line); }
 .btn.ghost:hover { background: var(--accent-soft); border-color: var(--accent); }
 .btn.done, .btn.ghost.done { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -120,7 +124,7 @@ input:focus-visible, button:focus-visible, .drop:focus-visible { outline: 2px so
 .files .st { color: var(--muted); white-space: nowrap; }
 .files .st.bad { color: var(--pay); }
 .upload-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.toast:empty { display: none; }
+.toast:empty { position: absolute; } /* 비어도 화면 낭독기 알림 영역으로 남겨 둔다 (display:none이면 새 안내를 읽지 않음) */
 .toast { font-size: 0.82rem; color: var(--accent); }
 
 /* 정산 입력값 (공단 입력 화면 순서) */
@@ -207,6 +211,9 @@ input:focus-visible, button:focus-visible, .drop:focus-visible { outline: 2px so
 .worker-now .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .worker-now .k { flex: none; }
 .worker-now .k { font-size: 0.74rem; font-weight: 600; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 1px 8px; }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--panel); color: var(--accent); font-weight: 700; padding: 8px 14px; border-radius: 8px; box-shadow: var(--shadow); text-decoration: none; }
+.skip:focus { top: 8px; outline: 2px solid var(--accent); outline-offset: 2px; }
+.content:focus { outline: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* 퇴직연금 DC형 화면: 위 3칸(설정·PDF·요약) + 아래 전체 폭 산정표 */
@@ -256,7 +263,7 @@ input:focus-visible, button:focus-visible, .drop:focus-visible { outline: 2px so
 .x:hover { color: var(--pay); background: var(--pay-soft); }
 .pdf1 { font: inherit; font-size: 0.72rem; font-weight: 700; border: 1px solid var(--cell-line); background: var(--panel); color: var(--accent); border-radius: 6px; padding: 0 8px; min-height: 24px; cursor: pointer; }
 .pdf1:hover { background: var(--accent-soft); border-color: var(--accent); }
-.pdf1:disabled { opacity: .5; }
+.pdf1:disabled { opacity: .5; cursor: progress; }
 .dc-table td.del { white-space: nowrap; }
 .sheet.fit { width: fit-content; max-width: 100%; }
 .empty-state { text-align: center; color: var(--muted); padding: 30px 12px; font-size: 0.9rem; }

@@ -526,7 +526,7 @@ export default function InsuranceView() {
                               className={"xl-in" + (edited ? " edited" : "")}
                               id={`xl-${g.m}-${c}`}
                               data-k={k}
-                              aria-label={`${g.m}월 ${XL_NAMES[c]}`}
+                              aria-label={`${g.m}월 ${XL_NAMES[c]}${edited ? " (직접 입력)" : ""}`}
                               shown={edited ? xlManual[k] : auto == null ? "" : fmt(auto)}
                               onType={(v) => setXl(k, v)}
                               onLeave={(v) => {

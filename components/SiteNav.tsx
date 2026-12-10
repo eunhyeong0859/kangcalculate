@@ -53,7 +53,7 @@ export default function SiteNav() {
           </form>
         )}
         {current && (
-          <span className="worker-now" title="지금 작업 중인 이름">
+          <span className="worker-now" title={`지금 작업 중인 이름: ${current.name}`}>
             <span className="k">작업자</span>
             <span className="nm">{current.name}</span>
           </span>
