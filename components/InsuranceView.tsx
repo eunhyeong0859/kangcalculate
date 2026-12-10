@@ -32,8 +32,6 @@ const FIELDS = [
   { k: "year", label: "정산년도", sub: "4자리" },
   { k: "hired", label: "입사일", sub: "숫자 8자리" },
   { k: "lost", label: "상실일", sub: "퇴사일 다음 날 8자리" },
-  { k: "rest", label: "휴직일", sub: "있을 때만 · 8자리" },
-  { k: "back", label: "복직일", sub: "있을 때만 · 8자리" },
   { k: "taxable", label: "정산년도 보수총액", main: true },
   { k: "months", label: "정산년도 근무월수" },
   { k: "health", label: "납부한 보험료 · 건강" },
@@ -125,8 +123,6 @@ function computeSlot(slot: Slot, mode: Mode, cfg: ParseCfg, nontax: string[]) {
     year: year ? String(year) : "",
     hired: Object.keys(freq).sort((a, b) => freq[b] - freq[a])[0] || "",
     lost: nextDay(left),
-    rest: "",
-    back: "",
     taxable: inYear.length ? fmt(taxable) : "",
     months: inYear.length ? String(new Set(inYear.map((r) => r.period!.month)).size) : "",
     health: inYear.length ? fmt(sumK("health")) : "",
@@ -158,8 +154,6 @@ function computeSlot(slot: Slot, mode: Mode, cfg: ParseCfg, nontax: string[]) {
     year: numOf(val("year")),
     hired,
     lost,
-    rest: val("rest").replace(/\D/g, ""),
-    back: val("back").replace(/\D/g, ""),
     total: numOf(val("taxable")),
     months: numOf(val("months")),
     paidHealth: numOf(val("health")),
@@ -172,7 +166,7 @@ function computeSlot(slot: Slot, mode: Mode, cfg: ParseCfg, nontax: string[]) {
   const problem = filled ? settleError(input) : "";
   const ready = filled && !problem;
   const names = [...new Set(data.map((x) => x.name).filter(Boolean))];
-  return { year, xlGrid, auto, val, hired, r, ready, problem, names };
+  return { year, xlGrid, auto, val, hired, lost, r, ready, problem, names };
 }
 type Computed = ReturnType<typeof computeSlot>;
 
@@ -196,6 +190,24 @@ function yearEndRow(slot: Slot, c: Computed, workerId: string | null) {
   };
 }
 
+// 퇴직정산 결과를 Supabase retirement_settlements 행으로 만든다 (명세서의 이름으로 나중에 찾는다)
+function retireRow(slot: Slot, c: Computed, workerId: string | null) {
+  return {
+    worker_id: workerId,
+    employee_name: c.names[0],
+    settlement_year: numOf(c.val("year")),
+    hire_date: isoDate(c.hired),
+    loss_date: isoDate(c.lost),
+    total_pay: numOf(c.val("taxable")),
+    months_worked: numOf(c.val("months")),
+    paid_health_premium: numOf(c.val("health")),
+    paid_care_premium: numOf(c.val("ltc")),
+    health_settlement: c.r.health,
+    care_settlement: c.r.ltc,
+    files: slot.files.filter((f) => !f.bad).map((f) => f.name),
+  };
+}
+
 // WorkerGate 안에서만 쓰므로 작업자가 늘 골라져 있다
 export default function InsuranceView() {
   const workerId = useWorkers().current?.id ?? null;
@@ -204,7 +216,7 @@ export default function InsuranceView() {
   const [mode, setMode] = useState<Mode>("year");
   const [showSum, setShowSum] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
-  const lastSaved = useRef("");
+  const lastSaved = useRef<Partial<Record<Mode, string>>>({});
   const [ntInput, setNtInput] = useState("");
   const [toast, showToast] = useToast();
 
@@ -230,24 +242,36 @@ export default function InsuranceView() {
   const names = calc[mode].names;
   const mixedWarning = names.length > 1 ? `서로 다른 직원(${names.join(", ")})의 명세서가 섞여 있습니다.` : "";
 
-  // ── 연말정산 보험료 저장 (같은 내용은 다시 저장하지 않는다)
-  async function saveYearEnd() {
-    if (!calc.year.ready) return;
-    const row = yearEndRow(slots.year, calc.year, workerId);
-    const key = JSON.stringify(row);
-    if (key === lastSaved.current) return;
-    lastSaved.current = key;
-    setSaveMsg("연말정산 보험료 저장 중…");
-    const { error } = await createClient().from("year_end_settlements").insert(row);
+  // ── 정산 결과 저장: 연말정산은 보험료, 퇴직정산은 보수총액(이름으로 찾기용). 같은 내용은 다시 저장하지 않는다.
+  const SAVE_LABEL: Record<Mode, string> = { year: "연말정산 보험료를", retire: "퇴직정산 보수총액을" };
+  async function save(kind: Mode): Promise<string> {
+    const c = calc[kind];
+    if (!c.ready) return "";
+    if (kind === "retire" && !c.names[0]) return "명세서에서 이름을 읽지 못해 퇴직정산 보수총액을 저장하지 않았습니다.";
+    const yRow = kind === "year" ? yearEndRow(slots.year, c, workerId) : null;
+    const rRow = kind === "retire" ? retireRow(slots.retire, c, workerId) : null;
+    const key = JSON.stringify(yRow ?? rRow);
+    if (key === lastSaved.current[kind]) return "";
+    lastSaved.current[kind] = key;
+    const db = createClient();
+    const { error } = yRow ? await db.from("year_end_settlements").insert(yRow) : await db.from("retirement_settlements").insert(rRow!);
     if (error) {
-      lastSaved.current = "";
-      setSaveMsg("연말정산 보험료를 저장하지 못했습니다: " + error.message);
-    } else setSaveMsg("연말정산 보험료를 저장했습니다.");
+      lastSaved.current[kind] = "";
+      return `${SAVE_LABEL[kind]} 저장하지 못했습니다: ${error.message}`;
+    }
+    return `${SAVE_LABEL[kind]} 저장했습니다.` + (rRow ? ` (${rRow.employee_name} 이름으로 찾을 수 있음)` : "");
+  }
+  async function saveAll(kinds: Mode[]) {
+    if (!kinds.some((k) => calc[k].ready)) return;
+    setSaveMsg("저장 중…");
+    const msgs = (await Promise.all(kinds.map(save))).filter(Boolean);
+    setSaveMsg((p) => (msgs.length ? msgs.join(" ") : p === "저장 중…" ? "" : p));
   }
 
+  // 정산 구분을 바꿀 때 마친 쪽을 저장한다
   function changeMode(next: Mode) {
     if (next === mode) return;
-    if (next === "retire") void saveYearEnd();
+    void saveAll([mode]);
     setMode(next);
   }
 
@@ -257,7 +281,7 @@ export default function InsuranceView() {
       showToast(`${miss.join("·")} 입력값이 아직 부족합니다.`);
       return;
     }
-    void saveYearEnd();
+    void saveAll(["year", "retire"]);
     setShowSum(true);
   }
 
@@ -300,7 +324,7 @@ export default function InsuranceView() {
 
   // 연말정산·퇴직정산 기록과 합계를 모두 비운다
   function reset() {
-    setSlots(EMPTY_SLOTS); setMode("year"); setShowSum(false); setSaveMsg(""); lastSaved.current = "";
+    setSlots(EMPTY_SLOTS); setMode("year"); setShowSum(false); setSaveMsg(""); lastSaved.current = {};
   }
 
   // ── 엑셀 월별 표 편집
@@ -402,9 +426,8 @@ export default function InsuranceView() {
               </h2>
             </div>
             <dl className="form-list">
-              {FIELDS.map((f) => {
-                const isLost = f.k === "lost";
-                const hide = isLost && m !== "retire";
+              {/* 상실일은 퇴직정산에서만 쓴다 */}
+              {FIELDS.filter((f) => f.k !== "lost" || m === "retire").map((f) => {
                 return (
                   <div className={"frow" + ("main" in f && f.main ? " main" : "")} key={f.k}>
                     <dt>
@@ -417,13 +440,11 @@ export default function InsuranceView() {
                         id={"fv-" + f.k}
                         inputMode="numeric"
                         autoComplete="off"
-                        hidden={hide}
                         value={val(f.k)}
                         onChange={(e) => setManual((p) => ({ ...p, [f.k]: e.target.value }))}
                       />
-                      {isLost && <span className="year-note" hidden={!hide}>연말정산은 입력하지 않습니다.</span>}
                     </dd>
-                    <CopyButton hidden={hide} getText={() => val(f.k).replace(/[,\s원]/g, "")} />
+                    <CopyButton aria-label={f.label + " 복사"} getText={() => val(f.k).replace(/[,\s원]/g, "")} />
                   </div>
                 );
               })}
@@ -455,7 +476,7 @@ export default function InsuranceView() {
               </div>
             </div>
             {problem && <p className="settle-problem" role="alert">{problem}</p>}
-            {saveMsg && <p className="hint" role="status">{saveMsg}</p>}
+            <p className="hint save-msg" role="status">{saveMsg}</p>
             {showSum && (
               <table className="sum-table" aria-label="연말정산·퇴직정산 합계">
                 <thead>

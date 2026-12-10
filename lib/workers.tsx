@@ -29,7 +29,8 @@ const SESSION_KEY = "worker-session";
 const CURRENT_KEY = "worker-id";
 
 // 탭마다 다른 값. 새로고침해도 같은 탭이면 유지되므로 쓰던 이름을 다시 잡을 수 있다.
-function sessionId(): string {
+// 지금 작업자 이름을 잡고 있는 탭인지 서버가 확인할 때도 쓴다 (퇴직정산 찾기).
+export function sessionId(): string {
   let s = sessionStorage.getItem(SESSION_KEY);
   if (!s) {
     s = crypto.randomUUID();

@@ -138,7 +138,6 @@ button, a, label, input { touch-action: manipulation; }
 .frow input:focus { background: var(--panel); }
 .frow.main input { color: var(--accent); font-size: 1.1rem; }
 .frow .btn { justify-content: center; padding: 6px 8px; }
-.frow .year-note { display: block; color: var(--muted); font-size: 0.86rem; padding: 7px 10px; border: 1px dashed var(--line); border-radius: 8px; }
 @media (max-width: 480px) { .frow { grid-template-columns: minmax(0, 1fr) auto; } .frow dt { grid-column: 1 / -1; } }
 
 /* 정산보험료 */
@@ -163,6 +162,7 @@ button, a, label, input { touch-action: manipulation; }
 .settle-box:has(.s.refund) .v { color: var(--refund); }
 .s.refund { background: var(--refund); color: var(--panel); }
 .s.zero { background: var(--line); color: var(--ink); }
+.save-msg:empty { position: absolute; } /* 비어도 알림 영역으로 남겨 둔다 */
 .settle-problem { margin: 0; font-size: 0.86rem; font-weight: 600; color: var(--pay); }
 .calc-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sum-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
