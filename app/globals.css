@@ -117,11 +117,12 @@ button, a, label, input { touch-action: manipulation; }
 .drop strong { font-size: 0.95rem; }
 .files { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 0.82rem; max-height: 150px; overflow-y: auto; }
 .files:empty { display: none; }
-.files li { display: flex; align-items: center; gap: 8px; background: var(--head); border-radius: 8px; padding: 5px 8px; }
+/* 상태 문구가 길면(스캔 PDF 안내 등) 다음 줄 오른쪽으로 내려 파일 이름 칸이 좁아지지 않게 한다 */
+.files li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; background: var(--head); border-radius: 8px; padding: 5px 8px; }
 .files li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 .files li.bad::before { background: var(--pay); }
-.files .fname { overflow-wrap: anywhere; min-width: 0; flex: 1; }
-.files .st { color: var(--muted); white-space: nowrap; }
+.files .fname { overflow-wrap: anywhere; min-width: 0; flex: 1 1 9em; }
+.files .st { color: var(--muted); margin-left: auto; }
 .files .st.bad { color: var(--pay); }
 .upload-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .toast:empty { position: absolute; } /* 비어도 화면 낭독기 알림 영역으로 남겨 둔다 (display:none이면 새 안내를 읽지 않음) */

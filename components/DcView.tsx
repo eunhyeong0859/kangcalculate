@@ -55,7 +55,7 @@ export default function DcView() {
       try {
         const pages = await readPdfPages(f);
         if (!hasText(pages)) { setStatus("글자가 없는 PDF(스캔 이미지)라 읽을 수 없음", true); continue; }
-        let found = 0, noMonth = 0;
+        let found = 0, noMonth = 0, out = 0;
         for (const text of pages) {
           const r = parsePage(text, PARSE_CFG);
           if (r.gross == null) continue;
@@ -81,12 +81,14 @@ export default function DcView() {
               wages: withWage(d.wages, w.id, period.year, period.month, String(r.gross)),
             };
           });
-          if (skipped) { outside++; continue; }
+          if (skipped) { outside++; out++; continue; }
           if (r.company) setSaved({ company: r.company });
           lastYear = period.year;
           found++;
         }
-        setStatus(found ? `${found}개월 읽음` + (noMonth ? ` · 월 못 읽음 ${noMonth}` : "") : "지급합계를 찾지 못함", !found);
+        // 시작년도부터 10년 밖이라 뺀 쪽 수도 그 파일 옆에 남긴다 (아래 안내는 다음 파일을 올리면 바뀌므로)
+        const notes = (noMonth ? ` · 월 못 읽음 ${noMonth}` : "") + (out ? ` · 10년 밖 ${out}개 제외` : "");
+        setStatus(found ? `${found}개월 읽음` + notes : out ? `시작년도부터 10년 밖이라 넣지 않음 (${out}개)` : "지급합계를 찾지 못함" + notes, !found);
       } catch (e) {
         setStatus(pdfErrorStatus(e), true);
       }

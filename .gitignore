@@ -42,3 +42,6 @@ next-env.d.ts
 
 # claude code (personal)
 .claude/settings.local.json
+
+# 테스트용 가짜 명세서 PDF (scripts/make-sample-pdfs.py로 생성)
+/samples
