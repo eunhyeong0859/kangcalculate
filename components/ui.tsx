@@ -117,7 +117,8 @@ export function NumCell({
         onType(e.target.value);
       }}
       onBlur={(e) => {
-        onLeave?.(e.target.value);
+        // 친 적이 있을 때만 알린다 (눌렀다 나오기만 한 칸은 그대로 둔다)
+        if (draft !== null) onLeave?.(e.target.value);
         setDraft(null);
         e.target.scrollLeft = 0;
       }}

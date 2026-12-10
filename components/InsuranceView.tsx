@@ -8,7 +8,7 @@ import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
 import { createClient } from "@/lib/supabase/client";
 import { useStored } from "@/lib/useStored";
 import { useWorkers } from "@/lib/workers";
-import { CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
+import { ConfirmButton, CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
 
 const DEFAULT_NONTAX = ["식대"];
 const SUGGEST = ["식대", "차량유지비", "자가운전보조금", "육아수당", "보육수당", "연구활동비", "야간근로수당"];
@@ -375,7 +375,10 @@ export default function InsuranceView() {
             </DropZone>
             <FileList files={files} />
             <div className="toast" role="status">{mixedWarning || toast}</div>
-            <div className="upload-foot"><span></span><button className="btn quiet" type="button" onClick={reset}>모두 지우기</button></div>
+            <div className="upload-foot">
+              <span></span>
+              <ConfirmButton className="btn quiet" label="모두 지우기" confirmLabel="정말 모두 지우기" delay={3000} onConfirm={reset} />
+            </div>
           </section>
         </div>
 

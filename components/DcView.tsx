@@ -194,15 +194,14 @@ export default function DcView() {
           </label>
           <label className="field" htmlFor="dc-start">
             시작년도
-            <input
+            {/* 치는 동안은 친 그대로 보여 주고, 4자리가 되면 반영한다. 덜 친 채로 나가면 원래 연도로 돌아간다 */}
+            <NumCell
               type="text"
               id="dc-start"
-              inputMode="numeric"
               maxLength={4}
-              autoComplete="off"
-              value={start ?? ""}
-              onChange={(e) => {
-                const d = digits(e.target.value);
+              shown={start == null ? "" : String(start)}
+              onType={(raw) => {
+                const d = digits(raw);
                 if (d.length === 4) update((s) => ({ ...s, start: +d }));
                 else if (d === "") update((s) => ({ ...s, start: null }));
               }}
