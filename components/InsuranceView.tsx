@@ -8,6 +8,7 @@ import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
 import { createClient } from "@/lib/supabase/client";
 import { useStored } from "@/lib/useStored";
 import { useWorkers } from "@/lib/workers";
+import RetireSearch from "./RetireSearch";
 import { ConfirmButton, CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
 
 const DEFAULT_NONTAX = ["식대"];
@@ -415,6 +416,8 @@ export default function InsuranceView() {
               <ConfirmButton className="btn quiet" label="모두 지우기" confirmLabel="정말 모두 지우기" delay={3000} onConfirm={reset} />
             </div>
           </section>
+
+          <RetireSearch />
         </div>
 
         <div className="col">

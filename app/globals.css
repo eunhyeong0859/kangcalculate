@@ -128,6 +128,16 @@ button, a, label, input { touch-action: manipulation; }
 .toast:empty { position: absolute; } /* 비어도 화면 낭독기 알림 영역으로 남겨 둔다 (display:none이면 새 안내를 읽지 않음) */
 .toast { font-size: 0.82rem; color: var(--accent); }
 
+/* 퇴직정산 보수총액 찾기 */
+.found { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 420px; overflow-y: auto; }
+.found li { border: 1px solid var(--line); background: var(--head); border-radius: 10px; padding: 8px 10px; display: grid; gap: 4px; min-width: 0; }
+.found-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.found-top strong { overflow-wrap: anywhere; min-width: 0; }
+.found-pay { display: flex; align-items: center; gap: 8px; }
+.found-pay .k { font-size: 0.78rem; font-weight: 600; color: var(--muted); }
+.found-pay .v { flex: 1; min-width: 0; font-family: var(--font-num); font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); overflow-wrap: anywhere; }
+.found-pay .v small { font-family: var(--font-body); font-size: 0.78rem; font-weight: 500; color: var(--muted); }
+
 /* 정산 입력값 (공단 입력 화면 순서) */
 .form-list { display: grid; gap: 6px; margin: 0; }
 .frow { display: grid; grid-template-columns: 8.6em minmax(0, 1fr) 4.9em; gap: 10px; align-items: center; }
