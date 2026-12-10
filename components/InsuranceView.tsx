@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { fmt, numOf, signed } from "@/lib/format";
 import { nextDay, nhisSettle, settleError } from "@/lib/nhis";
-import { parsePage, type ParseCfg, type Parsed, type Period, type TextContent } from "@/lib/parser";
+import { hasText, parsePage, type ParseCfg, type Parsed, type Period, type TextContent } from "@/lib/parser";
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
 import { createClient } from "@/lib/supabase/client";
 import { useStored } from "@/lib/useStored";
@@ -76,10 +76,20 @@ const EMPTY_SLOT: Slot = { rows: [], files: [], manual: {}, xlManual: {} };
 const EMPTY_SLOTS: Record<Mode, Slot> = { year: EMPTY_SLOT, retire: EMPTY_SLOT };
 const MODE_LABEL: Record<Mode, string> = { year: "연말정산", retire: "퇴직정산" };
 
+// 쪽마다 읽은 결과를 기억해 두고, 비과세 항목이 바뀔 때만 다시 읽는다 (입력할 때마다 PDF를 다시 읽지 않게)
+const parseCache = new WeakMap<RowSrc, { cfg: ParseCfg; p: Parsed }>();
+function parseRow(r: RowSrc, cfg: ParseCfg): Parsed {
+  const hit = parseCache.get(r);
+  if (hit && hit.cfg === cfg) return hit.p;
+  const p = parsePage(r.text, cfg);
+  parseCache.set(r, { cfg, p });
+  return p;
+}
+
 // 한 정산(연말 또는 퇴직)의 표·입력값·정산 결과를 계산한다
 function computeSlot(slot: Slot, mode: Mode, cfg: ParseCfg, nontax: string[]) {
   const { rows, manual, xlManual } = slot;
-  const data: Row[] = rows.map((r) => ({ ...r, ...parsePage(r.text, cfg), period: r.period, name: r.name }));
+  const data: Row[] = rows.map((r) => ({ ...r, ...parseRow(r, cfg), period: r.period, name: r.name }));
 
   // 정산년도: 직접 입력(4자리) 우선, 없으면 명세서 중 가장 늦은 해
   const year = (() => {
@@ -263,6 +273,7 @@ export default function InsuranceView() {
       patch(target, (s) => ({ files: [...s.files, { id, name: f.name, status: "읽는 중…" }] }));
       try {
         const pages = await readPdfPages(f);
+        if (!hasText(pages)) { setStatus("글자가 없는 PDF(스캔 이미지)라 읽을 수 없음", true); continue; }
         const found: RowSrc[] = [];
         pages.forEach((text, i) => {
           const p = parsePage(text, cfg);

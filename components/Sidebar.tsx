@@ -1,17 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import { useWorkers } from "@/lib/workers";
-import { ConfirmButton } from "./ui";
+import { ConfirmButton, useToast } from "./ui";
 
 // 왼쪽 사이드바: 등록된 작업자. 이름을 눌러야 작업할 수 있고, 다른 사람이 쓰는 이름은 고를 수 없다.
 export default function Sidebar() {
   const { workers, current, loaded, error, select, leave, remove } = useWorkers();
-  const [msg, setMsg] = useState("");
-  const say = (m: string) => {
-    setMsg(m);
-    if (m) setTimeout(() => setMsg(""), 3000);
-  };
+  const [msg, say] = useToast(); // 3초 뒤 사라지고, 새 안내가 오면 이전 타이머는 취소
 
   return (
     <aside className="sidebar" aria-labelledby="h-side">

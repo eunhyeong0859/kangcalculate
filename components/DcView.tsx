@@ -7,7 +7,7 @@ import {
 } from "@/lib/dc";
 import { downloadDcPdf } from "@/lib/dcPdf";
 import { digits, fmt } from "@/lib/format";
-import { parsePage } from "@/lib/parser";
+import { hasText, parsePage } from "@/lib/parser";
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
 import { useStored } from "@/lib/useStored";
 import { ConfirmButton, CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
@@ -54,6 +54,7 @@ export default function DcView() {
       setFiles((prev) => [...prev, { id, name: f.name, status: "읽는 중…" }]);
       try {
         const pages = await readPdfPages(f);
+        if (!hasText(pages)) { setStatus("글자가 없는 PDF(스캔 이미지)라 읽을 수 없음", true); continue; }
         let found = 0, noMonth = 0;
         for (const text of pages) {
           const r = parsePage(text, PARSE_CFG);
@@ -97,6 +98,19 @@ export default function DcView() {
 
   // ── 근로자 명단 / 연도 표 편집
   const setTab = (t: DcTab) => update((d) => ({ ...d, tab: t }));
+  // 탭 사이를 ←→ / Home·End 로 옮긴다
+  const tabList: DcTab[] = ["list", ...years];
+  function onTabKey(e: React.KeyboardEvent<HTMLDivElement>) {
+    const i = tabList.indexOf(tab);
+    const n =
+      e.key === "ArrowRight" ? (i + 1) % tabList.length :
+      e.key === "ArrowLeft" ? (i - 1 + tabList.length) % tabList.length :
+      e.key === "Home" ? 0 : e.key === "End" ? tabList.length - 1 : -1;
+    if (n < 0) return;
+    e.preventDefault();
+    setTab(tabList[n]);
+    requestAnimationFrame(() => document.getElementById(`dc-tab-${tabList[n]}`)?.focus());
+  }
   const setWorkerField = (id: string, k: WorkerKey, v: string) =>
     update((d) => ({ ...d, workers: d.workers.map((w) => (w.id === id ? { ...w, [k]: v } : w)) }));
   const setWage = (id: string, y: number, m: number, raw: string) => update((d) => ({ ...d, wages: withWage(d.wages, id, y, m, raw) }));
@@ -255,12 +269,26 @@ export default function DcView() {
 
       <section className="panel dc-main" aria-labelledby="h-dc">
         <h2 id="h-dc" className="sr-only">퇴직연금(DC형) 납입액 산정내역</h2>
-        <div className="tabs" role="tablist">
-          <button className="tab" role="tab" type="button" aria-selected={tab === "list"} onClick={() => setTab("list")}>근로자 명단·합계</button>
-          {years.map((y) => (
-            <button className="tab" role="tab" type="button" key={y} aria-selected={tab === y} onClick={() => setTab(y)}>
-              {y}
-              {yearHas(workers, wages, y) && <span className="dot" aria-label="입력 있음"></span>}
+        <div className="tabs" role="tablist" aria-label="산정내역 보기" onKeyDown={onTabKey}>
+          {tabList.map((t) => (
+            <button
+              key={t}
+              id={`dc-tab-${t}`}
+              className="tab"
+              role="tab"
+              type="button"
+              aria-selected={tab === t}
+              aria-controls="dc-panel"
+              tabIndex={tab === t ? 0 : -1}
+              onClick={() => setTab(t)}
+            >
+              {t === "list" ? "근로자 명단·합계" : t}
+              {t !== "list" && yearHas(workers, wages, t) && (
+                <>
+                  <span className="dot" aria-hidden="true"></span>
+                  <span className="sr-only"> (입력 있음)</span>
+                </>
+              )}
             </button>
           ))}
         </div>
@@ -286,7 +314,14 @@ export default function DcView() {
           </div>
         </div>
 
-        <div className={"sheet" + (tab === "list" && workers.length ? " fit" : "")} onPaste={onPaste} onKeyDown={onKeyDown}>
+        <div
+          id="dc-panel"
+          role="tabpanel"
+          aria-labelledby={`dc-tab-${tab}`}
+          className={"sheet" + (tab === "list" && workers.length ? " fit" : "")}
+          onPaste={onPaste}
+          onKeyDown={onKeyDown}
+        >
           {!workers.length ? (
             <p className="empty-state">
               {tab === "list"

@@ -55,7 +55,7 @@ export default function SiteNav() {
         {current && (
           <span className="worker-now" title="지금 작업 중인 이름">
             <span className="k">작업자</span>
-            {current.name}
+            <span className="nm">{current.name}</span>
           </span>
         )}
       </div>

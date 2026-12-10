@@ -40,17 +40,35 @@ const norm = (s: string) => s.replace(/\s+/g, "");
 const NUM_RE = /^-?[\d,]+(\.\d+)?$/;
 const toNum = (s: string) => Number(s.replace(/,/g, ""));
 
+const median = (a: number[]): number => {
+  const s = a.filter((v) => Number.isFinite(v)).sort((p, q) => p - q);
+  return s.length ? s[s.length >> 1] : 0;
+};
+
+// 아래 위치 기준(줄 간격·칸 거리)은 보통 크기(글자 6~14pt) 명세서에 맞춰져 있다.
+// 확대·축소해서 저장한 PDF나 쪽이 돌아간 PDF는 글자 크기와 방향을 보통 명세서처럼 바로잡은 뒤 읽는다.
+const NORMAL_SIZE = 9;
 function toItems(tc: TextContent): Item[] {
-  return tc.items
-    .filter((it) => it.str && it.str.trim())
-    .map((it) => ({
-      s: (it.str as string).trim(),
-      x: it.transform[4],
-      y: it.transform[5],
-      w: it.width,
-      cx: it.transform[4] + it.width / 2,
-    }));
+  const raw = tc.items.filter((it) => it.str && it.str.trim() && it.transform?.length >= 6);
+  // 글자 방향: 대부분의 글자가 향하는 쪽을 90° 단위로 맞춘다
+  const ang = median(raw.map((it) => Math.atan2(it.transform[1], it.transform[0])));
+  const q = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
+  const cos = Math.round(Math.cos(q)), sin = Math.round(Math.sin(q));
+  // 글자 크기: 본문 글자 높이가 보통 범위를 벗어나면 그 비율만큼 좌표를 늘이거나 줄인다
+  const size = median(raw.map((it) => Math.hypot(it.transform[2], it.transform[3])).filter((v) => v > 0));
+  const k = !size || (size >= 6 && size <= 14) ? 1 : NORMAL_SIZE / size;
+  return raw.map((it) => {
+    const px = it.transform[4], py = it.transform[5];
+    const x = (px * cos + py * sin) * k;
+    const y = (py * cos - px * sin) * k;
+    const w = Math.abs(it.width || 0) * k;
+    return { s: (it.str as string).trim(), x, y, w, cx: x + w / 2 };
+  });
 }
+
+// 글자가 하나도 없는 쪽만 있는 PDF (스캔한 이미지 등)
+export const hasText = (pages: TextContent[]): boolean =>
+  pages.some((p) => p.items.some((it) => it.str && it.str.trim()));
 
 function groupLines(items: Item[]): Line[] {
   const lines: Line[] = [];
