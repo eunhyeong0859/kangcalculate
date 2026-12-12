@@ -32,8 +32,6 @@ export interface SettleInput {
   year: number;
   hired: string; // YYYYMMDD
   lost: string; // YYYYMMDD
-  rest?: string; // 휴직일 YYYYMMDD (휴직 기간은 정산 대상에서 뺀다)
-  back?: string; // 복직일 YYYYMMDD
   total: number;
   months: number;
   paidHealth: number;
@@ -53,7 +51,7 @@ const MAX_YEAR = Math.max(...Object.keys(NHIS_RATES).map(Number));
 
 // 공단 모의계산과 같은 입력 검사. 문제가 있으면 안내 문구, 없으면 "".
 export function settleError(p: SettleInput): string {
-  const { retire, year, hired, lost, rest = "", back = "" } = p;
+  const { retire, year, hired, lost } = p;
   if (year < 2007 || year > MAX_YEAR) return `정산년도는 2007~${MAX_YEAR}년만 계산할 수 있습니다.`;
   // 달력에 있는 날짜인지 (2월 30일, 4월 31일 등은 안 됨)
   const md = (d: string) => {
@@ -70,8 +68,6 @@ export function settleError(p: SettleInput): string {
     // 상실년도는 정산년도와 같아야 한다. 12월 31일 퇴직(상실일 다음 해 1월 1일)만 예외
     if (lost.slice(0, 4) !== String(year) && lost !== `${year + 1}0101`) return "정산년도와 상실년도가 일치해야 합니다.";
   }
-  if ((rest || back) && !(/^\d{8}$/.test(rest) && /^\d{8}$/.test(back) && md(rest) && md(back) && rest <= back))
-    return "휴직일과 복직일을 둘 다 정확히 입력해주세요.";
   return "";
 }
 
@@ -83,7 +79,6 @@ function ltcRate2008(retire: boolean, hired: string, lost: string): number {
 
 export function nhisSettle(p: SettleInput): SettleResult {
   const { retire, year, hired, lost, total, months, paidHealth, paidLtc } = p;
-  const rest = p.rest || "", back = p.back || "";
   const jy = +String(hired).slice(0, 4), jm = +String(hired).slice(4, 6), jd = +String(hired).slice(6, 8);
   const ry = +String(lost).slice(0, 4), rm = +String(lost).slice(4, 6), rd = +String(lost).slice(6, 8);
   const rates = NHIS_RATES[year] || NHIS_RATES[MAX_YEAR];
@@ -96,25 +91,13 @@ export function nhisSettle(p: SettleInput): SettleResult {
   if (year < ry) loss = 13;
   if (!retire) loss = 13;
 
-  // 휴직월수: 휴직월(1일이면 그 달, 아니면 다음 달; 전년도 휴직이면 1월) ~ 복직월(다음 해 복직이면 13)
-  let restMonths = 0, restMonthsLtc = 0;
-  if (rest && back) {
-    const sy = +rest.slice(0, 4), sm = +rest.slice(4, 6), sd = +rest.slice(6, 8);
-    const by = +back.slice(0, 4), bm = +back.slice(4, 6), bd = +back.slice(6, 8);
-    const rMonth = sy < year ? 1 : sy === year ? (sd === 1 ? sm : sm + 1) : sm;
-    const reMonth = by > year ? 13 : by === year ? (bd === 1 ? bm : bm + 1) : bm;
-    restMonths = reMonth - rMonth;
-    if (rest < "20080701" && back >= "20080701") restMonthsLtc = reMonth - 7;
-    else if (rest >= "20080701") restMonthsLtc = restMonths;
-  }
-
-  const calMonth = loss - obtain - restMonths; // 산정월수
+  const calMonth = loss - obtain; // 산정월수
   let ltcMonth = 0; // 장기요양 산정월수
-  if (year >= 2009) ltcMonth = loss - obtain - restMonthsLtc;
+  if (year >= 2009) ltcMonth = loss - obtain;
   else if (year === 2008) {
-    if (!retire) ltcMonth = (hired < "20080701" ? 13 - 7 : 13 - obtain) - restMonthsLtc;
-    else if (hired >= "20080701") ltcMonth = loss - obtain - restMonthsLtc;
-    else if (lost >= "20080701") ltcMonth = loss - 7 - restMonthsLtc;
+    if (!retire) ltcMonth = hired < "20080701" ? 13 - 7 : 13 - obtain;
+    else if (hired >= "20080701") ltcMonth = loss - obtain;
+    else if (lost >= "20080701") ltcMonth = loss - 7;
   }
 
   let mPay = months ? Math.floor(total / months) : 0; // 월평균 보수월액

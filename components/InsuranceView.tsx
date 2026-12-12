@@ -409,7 +409,6 @@ export default function InsuranceView() {
             <FileList files={files} />
             <div className="toast" role="status">{mixedWarning || toast}</div>
             <div className="upload-foot">
-              <span></span>
               <button className="btn quiet" type="button" onClick={reset}>모두 지우기</button>
             </div>
           </section>

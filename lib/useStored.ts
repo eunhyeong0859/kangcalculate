@@ -45,7 +45,3 @@ export function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
   return [value, set];
 }
 
-// 하이드레이션이 끝나 localStorage 값을 읽을 수 있게 됐는지 (서버·첫 렌더는 false)
-const noop = () => () => {};
-export const useHydrated = (): boolean =>
-  useSyncExternalStore(noop, () => true, () => false);

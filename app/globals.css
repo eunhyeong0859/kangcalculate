@@ -102,7 +102,7 @@ button, a, label, input { touch-action: manipulation; }
 .files .fname { overflow-wrap: anywhere; min-width: 0; flex: 1 1 9em; }
 .files .st { color: var(--muted); margin-left: auto; }
 .files .st.bad { color: var(--pay); }
-.upload-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.upload-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .toast:empty { position: absolute; } /* 비어도 화면 낭독기 알림 영역으로 남겨 둔다 (display:none이면 새 안내를 읽지 않음) */
 .toast { font-size: 0.82rem; color: var(--accent); }
 

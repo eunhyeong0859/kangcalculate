@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { dbErrorText } from "@/lib/errors";
 import { fmt } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
@@ -17,6 +17,18 @@ interface Hit {
   months_worked: number | null;
 }
 
+// 저장된 퇴직정산은 2026-12-12부터 3일마다 한국 시각 자정에 모두 지워진다 (Supabase 예약 작업과 같은 기준)
+const RESET_FROM = Date.UTC(2026, 11, 12);
+function nextReset(): string {
+  const kst = new Date(Date.now() + 9 * 3600_000); // 한국 시각의 날짜
+  const today = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate());
+  const days = Math.round((today - RESET_FROM) / 86400_000);
+  const next = new Date(RESET_FROM + (Math.floor(days / 3) + 1) * 3 * 86400_000);
+  return `${next.getUTCMonth() + 1}월 ${next.getUTCDate()}일 0시`;
+}
+
+const noop = () => () => {};
+
 // 날짜(YYYY-MM-DD)는 그대로, 저장 시각은 이 컴퓨터 시간대의 날짜로
 const day = (iso: string | null) => {
   if (!iso) return "–";
@@ -31,6 +43,8 @@ export default function RetireSearch() {
   const [hits, setHits] = useState<Hit[]>([]);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  // 날짜는 서버에서 미리 그린 화면과 어긋나지 않게 브라우저에서만 계산한다
+  const reset = useSyncExternalStore(noop, nextReset, () => "");
 
   async function search(e: React.FormEvent) {
     e.preventDefault();
@@ -55,6 +69,7 @@ export default function RetireSearch() {
         </h2>
       </div>
       <p className="hint">급여명세서 보험료 합산기에서 퇴직정산을 마친 직원을 명세서의 이름으로 찾습니다. 이름 일부만 쳐도 됩니다.</p>
+      <p className="hint">저장된 기록은 3일마다 모두 지워집니다. 다음 초기화: <strong>{reset}</strong></p>
       <form className="add-row" onSubmit={search} role="search">
         <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="예: 홍길동" aria-label="찾을 직원 이름" maxLength={50} />
         <button className="btn" type="submit" disabled={busy}>찾기</button>
