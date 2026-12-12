@@ -4,7 +4,6 @@ import { useState } from "react";
 import { dbErrorText } from "@/lib/errors";
 import { fmt } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
-import { sessionId } from "@/lib/workers";
 import { CopyButton, Ico } from "./ui";
 
 interface Hit {
@@ -40,7 +39,7 @@ export default function RetireSearch() {
     if (!name) { setHits([]); setMsg("찾을 이름을 입력하세요."); return; }
     setBusy(true);
     setMsg("찾는 중…");
-    const { data, error } = await createClient().rpc("search_retirement_settlements", { p_session: sessionId(), p_name: name });
+    const { data, error } = await createClient().rpc("search_retirement_settlements", { p_name: name });
     setBusy(false);
     if (error) { setHits([]); setMsg(dbErrorText(error, "찾지 못했습니다.")); return; }
     const rows = (data ?? []) as Hit[];
@@ -56,7 +55,7 @@ export default function RetireSearch() {
           퇴직정산 보수총액 찾기
         </h2>
       </div>
-      <p className="hint">퇴직정산을 마친 직원을 명세서의 이름으로 찾습니다. 이름 일부만 쳐도 됩니다.</p>
+      <p className="hint">급여명세서 보험료 합산기에서 퇴직정산을 마친 직원을 명세서의 이름으로 찾습니다. 이름 일부만 쳐도 됩니다.</p>
       <form className="add-row" onSubmit={search} role="search">
         <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="예: 홍길동" aria-label="찾을 직원 이름" maxLength={50} />
         <button className="btn" type="submit" disabled={busy}>찾기</button>

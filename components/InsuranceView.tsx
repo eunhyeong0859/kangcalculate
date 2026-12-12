@@ -8,9 +8,7 @@ import { hasText, parsePage, type ParseCfg, type Parsed, type Period, type TextC
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
 import { createClient } from "@/lib/supabase/client";
 import { useStored } from "@/lib/useStored";
-import { useWorkers } from "@/lib/workers";
-import RetireSearch from "./RetireSearch";
-import { ConfirmButton, CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
+import { CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
 
 const DEFAULT_NONTAX = ["식대"];
 const SUGGEST = ["식대", "차량유지비", "자가운전보조금", "육아수당", "보육수당", "연구활동비", "야간근로수당"];
@@ -175,9 +173,8 @@ type Computed = ReturnType<typeof computeSlot>;
 const isoDate = (ymd: string) => (/^\d{8}$/.test(ymd) ? `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}` : null);
 
 // 연말정산 결과를 Supabase year_end_settlements 행으로 만든다
-function yearEndRow(slot: Slot, c: Computed, workerId: string | null) {
+function yearEndRow(slot: Slot, c: Computed) {
   return {
-    worker_id: workerId,
     employee_name: c.names[0] || null,
     settlement_year: numOf(c.val("year")),
     hire_date: isoDate(c.hired),
@@ -193,9 +190,8 @@ function yearEndRow(slot: Slot, c: Computed, workerId: string | null) {
 }
 
 // 퇴직정산 결과를 Supabase retirement_settlements 행으로 만든다 (명세서의 이름으로 나중에 찾는다)
-function retireRow(slot: Slot, c: Computed, workerId: string | null) {
+function retireRow(slot: Slot, c: Computed) {
   return {
-    worker_id: workerId,
     employee_name: c.names[0],
     settlement_year: numOf(c.val("year")),
     hire_date: isoDate(c.hired),
@@ -210,9 +206,7 @@ function retireRow(slot: Slot, c: Computed, workerId: string | null) {
   };
 }
 
-// WorkerGate 안에서만 쓰므로 작업자가 늘 골라져 있다
 export default function InsuranceView() {
-  const workerId = useWorkers().current?.id ?? null;
   const [nontax, setNontax] = useStored<string[]>("nontax", DEFAULT_NONTAX);
   const [slots, setSlots] = useState<Record<Mode, Slot>>(EMPTY_SLOTS);
   const [mode, setMode] = useState<Mode>("year");
@@ -252,8 +246,8 @@ export default function InsuranceView() {
     // 다른 직원의 명세서가 섞이면 첫 이름으로 잘못 저장되므로 저장하지 않는다
     if (c.names.length > 1) return `서로 다른 직원의 명세서가 섞여 있어 ${SAVE_LABEL[kind]} 저장하지 않았습니다.`;
     if (kind === "retire" && !c.names[0]) return "명세서에서 이름을 읽지 못해 퇴직정산 보수총액을 저장하지 않았습니다.";
-    const yRow = kind === "year" ? yearEndRow(slots.year, c, workerId) : null;
-    const rRow = kind === "retire" ? retireRow(slots.retire, c, workerId) : null;
+    const yRow = kind === "year" ? yearEndRow(slots.year, c) : null;
+    const rRow = kind === "retire" ? retireRow(slots.retire, c) : null;
     const key = JSON.stringify(yRow ?? rRow);
     if (key === lastSaved.current[kind]) return "";
     lastSaved.current[kind] = key;
@@ -416,11 +410,9 @@ export default function InsuranceView() {
             <div className="toast" role="status">{mixedWarning || toast}</div>
             <div className="upload-foot">
               <span></span>
-              <ConfirmButton className="btn quiet" label="모두 지우기" confirmLabel="정말 모두 지우기" delay={3000} onConfirm={reset} />
+              <button className="btn quiet" type="button" onClick={reset}>모두 지우기</button>
             </div>
           </section>
-
-          <RetireSearch />
         </div>
 
         <div className="col">

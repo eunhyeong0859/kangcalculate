@@ -233,13 +233,9 @@ export default function DcView() {
         <section className="panel" aria-labelledby="h-dc-pdf">
           <div className="ph">
             <h2 id="h-dc-pdf"><IcoFile />급여명세서 PDF</h2>
-            <ConfirmButton
-              className="btn quiet"
-              label="모두 지우기"
-              confirmLabel="정말 모두 지우기"
-              delay={3000}
-              onConfirm={() => { update(() => emptyDc()); setFiles([]); showToast(""); }}
-            />
+            <button className="btn quiet" type="button" onClick={() => { update(() => emptyDc()); setFiles([]); showToast(""); }}>
+              모두 지우기
+            </button>
           </div>
           <DropZone id="dc-file" row onFiles={handleFiles}>
             <span className="up" aria-hidden="true">
