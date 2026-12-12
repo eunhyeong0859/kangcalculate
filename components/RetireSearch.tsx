@@ -15,7 +15,6 @@ interface Hit {
   loss_date: string | null;
   total_pay: number;
   months_worked: number | null;
-  worker_name: string | null;
 }
 
 // 날짜(YYYY-MM-DD)는 그대로, 저장 시각은 이 컴퓨터 시간대의 날짜로
@@ -77,7 +76,7 @@ export default function RetireSearch() {
               <p className="hint">
                 입사 {day(h.hire_date)} · 상실 {day(h.loss_date)}
                 <br />
-                {h.months_worked != null ? `${h.months_worked}개월 · ` : ""}저장 {day(h.created_at)}{h.worker_name ? ` · ${h.worker_name}` : ""}
+                {h.months_worked != null ? `${h.months_worked}개월 · ` : ""}저장 {day(h.created_at)}
               </p>
             </li>
           ))}
