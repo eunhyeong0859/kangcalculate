@@ -66,7 +66,12 @@ export default function DcView() {
             const s = d.start ?? period.year;
             if (period.year < s || period.year >= s + DC_YEARS) { skipped = true; return d.start ? d : { ...d, start: s }; }
             const name = (r.name || "").trim();
-            const existing = d.workers.find((x) => x.name === name);
+            // 가리지 않은 주민번호가 같으면 같은 사람. 아니면 이름으로 찾되, 주민번호가 다른 동명이인은 따로 둔다
+            const full = (s: string) => /^\d{6}-\d{7}$/.test(s);
+            const rrn = r.rrn || "";
+            const existing =
+              (full(rrn) && d.workers.find((x) => x.rrn === rrn)) ||
+              d.workers.find((x) => x.name === name && !(full(rrn) && full(x.rrn) && x.rrn !== rrn));
             const base = existing ?? newWorker({ name });
             const w: Worker = {
               ...base,
@@ -349,7 +354,7 @@ export default function DcView() {
                 {workers.map((w, i) => (
                   <tr key={w.id}>
                     <td className="no">{i + 1}</td>
-                    {([["name", "이름"], ["rrn", "000000-0000000"], ["hired", "YYYYMMDD"], ["left", "YYYYMMDD"]] as [WorkerKey, string][]).map(([k, ph]) => (
+                    {([["name", "이름", "근로자명"], ["rrn", "000000-0000000", "주민번호"], ["hired", "YYYYMMDD", "입사일"], ["left", "YYYYMMDD", "최종 근로일"]] as [WorkerKey, string, string][]).map(([k, ph, col]) => (
                       <td key={k}>
                         <input
                           className="cin t"
@@ -359,7 +364,7 @@ export default function DcView() {
                           value={w[k]}
                           placeholder={ph}
                           autoComplete="off"
-                          aria-label={`${i + 1}번 ${ph}`}
+                          aria-label={`${i + 1}번 ${col}`}
                           onChange={(e) => setWorkerField(w.id, k, e.target.value)}
                         />
                       </td>

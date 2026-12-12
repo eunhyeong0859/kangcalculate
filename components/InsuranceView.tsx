@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { dbErrorText } from "@/lib/errors";
 import { fmt, numOf, signed } from "@/lib/format";
 import { nextDay, nhisSettle, settleError } from "@/lib/nhis";
 import { hasText, parsePage, type ParseCfg, type Parsed, type Period, type TextContent } from "@/lib/parser";
@@ -248,6 +249,8 @@ export default function InsuranceView() {
   async function save(kind: Mode): Promise<string> {
     const c = calc[kind];
     if (!c.ready) return "";
+    // 다른 직원의 명세서가 섞이면 첫 이름으로 잘못 저장되므로 저장하지 않는다
+    if (c.names.length > 1) return `서로 다른 직원의 명세서가 섞여 있어 ${SAVE_LABEL[kind]} 저장하지 않았습니다.`;
     if (kind === "retire" && !c.names[0]) return "명세서에서 이름을 읽지 못해 퇴직정산 보수총액을 저장하지 않았습니다.";
     const yRow = kind === "year" ? yearEndRow(slots.year, c, workerId) : null;
     const rRow = kind === "retire" ? retireRow(slots.retire, c, workerId) : null;
@@ -258,7 +261,7 @@ export default function InsuranceView() {
     const { error } = yRow ? await db.from("year_end_settlements").insert(yRow) : await db.from("retirement_settlements").insert(rRow!);
     if (error) {
       lastSaved.current[kind] = "";
-      return `${SAVE_LABEL[kind]} 저장하지 못했습니다: ${error.message}`;
+      return dbErrorText(error, `${SAVE_LABEL[kind]} 저장하지 못했습니다.`);
     }
     return `${SAVE_LABEL[kind]} 저장했습니다.` + (rRow ? ` (${rRow.employee_name} 이름으로 찾을 수 있음)` : "");
   }

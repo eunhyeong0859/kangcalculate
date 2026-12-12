@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { dbErrorText } from "@/lib/errors";
 import { fmt } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { sessionId } from "@/lib/workers";
@@ -41,7 +42,7 @@ export default function RetireSearch() {
     setMsg("찾는 중…");
     const { data, error } = await createClient().rpc("search_retirement_settlements", { p_session: sessionId(), p_name: name });
     setBusy(false);
-    if (error) { setHits([]); setMsg("찾지 못했습니다: " + error.message); return; }
+    if (error) { setHits([]); setMsg(dbErrorText(error, "찾지 못했습니다.")); return; }
     const rows = (data ?? []) as Hit[];
     setHits(rows);
     setMsg(rows.length ? `${rows.length}건 찾음` : `'${name}' 이름으로 저장된 퇴직정산이 없습니다.`);

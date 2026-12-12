@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { dbErrorText } from "./errors";
 import { createClient } from "./supabase/client";
 
 // 작업자: 이름을 골라야 작업할 수 있고, 한 이름은 한 번에 한 탭만 쓴다(겹침 방지).
@@ -58,7 +59,7 @@ export function WorkerProvider({ children }: { children: React.ReactNode }) {
   const refresh = useCallback(async () => {
     const { data, error } = await client().rpc("list_workers", { p_session: sessionId() });
     if (error) {
-      setError("작업자 목록을 불러오지 못했습니다: " + error.message);
+      setError(dbErrorText(error, "작업자 목록을 불러오지 못했습니다."));
       return;
     }
     setError("");
@@ -125,7 +126,7 @@ export function WorkerProvider({ children }: { children: React.ReactNode }) {
     if (!name) return "이름을 입력하세요.";
     if (name.length > 20) return "이름은 20자까지 입력할 수 있습니다.";
     const { data, error } = await client().rpc("add_worker", { p_name: name });
-    if (error) return error.message;
+    if (error) return dbErrorText(error, "이름을 등록하지 못했습니다.");
     return select(data as string);
   };
 
@@ -139,7 +140,7 @@ export function WorkerProvider({ children }: { children: React.ReactNode }) {
     const { data, error } = await client().rpc("delete_worker", { p_id: id, p_session: sessionId() });
     if (id === currentRef.current && data === true) setCurrent(null);
     await refresh();
-    if (error) return error.message;
+    if (error) return dbErrorText(error, "이름을 지우지 못했습니다.");
     return data === true ? "" : "다른 사람이 작업 중이라 지울 수 없습니다.";
   };
 

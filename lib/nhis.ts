@@ -15,8 +15,12 @@ const NHIS_PAY_LIMITS: Record<number, [number, number]> = {
   2022: [279256, 104536481], 2021: [279300, 102739068], 2020: [278861, 99615293], 2019: [278950, 98537462],
 };
 
+const MAX_LIMIT_YEAR = Math.max(...Object.keys(NHIS_PAY_LIMITS).map(Number));
+
 function nhisPayLimit(y: number, joinMonth: number, retireMonth: number): [number, number] {
   if (NHIS_PAY_LIMITS[y]) return NHIS_PAY_LIMITS[y];
+  // 표에 아직 없는 해(예: 12월 31일 퇴직으로 상실일이 다음 해 1월 1일)는 가장 최근 해의 상·하한을 쓴다
+  if (y > MAX_LIMIT_YEAR) return NHIS_PAY_LIMITS[MAX_LIMIT_YEAR];
   if (y === 2018) return joinMonth < 7 ? [280000, 78100000] : [279810, 99249039];
   if (y > 2011 && y < 2018) return [280000, 78100000];
   if (y === 2011) return retireMonth < 7 ? [280000, 65790000] : [280000, 78100000];
@@ -51,8 +55,16 @@ const MAX_YEAR = Math.max(...Object.keys(NHIS_RATES).map(Number));
 export function settleError(p: SettleInput): string {
   const { retire, year, hired, lost, rest = "", back = "" } = p;
   if (year < 2007 || year > MAX_YEAR) return `정산년도는 2007~${MAX_YEAR}년만 계산할 수 있습니다.`;
-  const md = (d: string) => +d.slice(4, 6) >= 1 && +d.slice(4, 6) <= 12 && +d.slice(6, 8) >= 1 && +d.slice(6, 8) <= 31;
+  // 달력에 있는 날짜인지 (2월 30일, 4월 31일 등은 안 됨)
+  const md = (d: string) => {
+    if (!/^\d{8}$/.test(d)) return false;
+    const y = +d.slice(0, 4), m = +d.slice(4, 6), day = +d.slice(6, 8);
+    const t = new Date(Date.UTC(y, m - 1, day));
+    return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === day;
+  };
   if (!md(hired)) return "입사일을 정확히 입력해주세요.";
+  if (+hired.slice(0, 4) > year) return "입사일이 정산년도보다 늦습니다. 정산년도나 입사일을 확인해주세요.";
+  if (p.months < 1 || p.months > 12) return "정산년도 근무월수는 1~12개월만 입력할 수 있습니다.";
   if (retire) {
     if (!md(lost) || hired > lost) return "입사일과 상실일을 정확히 입력해주세요.";
     // 상실년도는 정산년도와 같아야 한다. 12월 31일 퇴직(상실일 다음 해 1월 1일)만 예외

@@ -144,7 +144,8 @@ function detectPeriod(lines: Line[]): Period | null {
     text.match(/(20\d{2})\s*년\s*(\d{1,2})\s*월[^\n]{0,6}급여/) ||
     text.match(/(20\d{2})\s*년\s*(\d{1,2})\s*월/) ||
     text.match(/(20\d{2})\s*[.\-/]\s*(\d{1,2})\s*월?\s*(분|귀속)/);
-  return m ? { year: +m[1], month: +m[2] } : null;
+  // 13월·0월처럼 달이 아닌 숫자는 읽지 않는다
+  return m && +m[2] >= 1 && +m[2] <= 12 ? { year: +m[1], month: +m[2] } : null;
 }
 
 function detectName(lines: Line[]): string {

@@ -76,8 +76,9 @@ export function ConfirmButton({
     <button
       type="button"
       {...rest}
-      className={className}
-      style={armed && rest["aria-label"] ? { fontSize: "0.75rem" } : undefined}
+      // 눌린 상태는 화면 낭독기에도 알린다 (aria-label이 있으면 바뀐 글자가 읽히지 않으므로)
+      aria-label={armed && rest["aria-label"] ? `${rest["aria-label"]}: 한 번 더 누르면 실행됩니다` : rest["aria-label"]}
+      className={(className || "") + (armed ? " armed" : "")}
       onClick={() => {
         if (!armed) {
           setArmed(true);
@@ -144,6 +145,7 @@ export function DropZone({
     <>
       <label
         className={"drop" + (row ? " row" : "") + (over ? " over" : "")}
+        role="button"
         tabIndex={0}
         htmlFor={id}
         onKeyDown={(e) => {
