@@ -186,11 +186,15 @@ button, a, label, input { touch-action: manipulation; }
 .legend i.e { background: var(--edit-soft); border-color: var(--edit); }
 /* 상단 메뉴: 화면이 세 개라는 것이 한눈에 보이도록 모든 화면을 탭처럼 늘 보여 준다 */
 .nav { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.nav a { display: inline-flex; align-items: center; gap: 7px; color: var(--band-ink); text-decoration: none; font-weight: 600; font-size: 0.95rem; padding: 7px 14px; border-radius: 9px; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .16); transition: background .15s, border-color .15s; }
-.nav a svg { width: 17px; height: 17px; flex: none; opacity: .85; }
-.nav a:hover { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .3); }
-.nav a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.nav a[aria-current="page"] svg { opacity: 1; }
+/* 화면마다 색: 보험료 합산기 파랑, 퇴직정산 찾기 주황, DC형 보라. 지금 화면은 그 색으로 채운다 (흰 글자 대비 4.5:1 이상) */
+.nav a.tone-ins { --tone: #2563c9; --tone-light: #8db5ff; }
+.nav a.tone-ret { --tone: #b4590f; --tone-light: #ffb46b; }
+.nav a.tone-dc { --tone: #7c4dcc; --tone-light: #c9a8ff; }
+.nav a { --tone: var(--accent); --tone-light: var(--band-ink); display: inline-flex; align-items: center; gap: 7px; color: var(--band-ink); text-decoration: none; font-weight: 600; font-size: 0.95rem; padding: 7px 14px; border-radius: 9px; background: color-mix(in srgb, var(--tone) 28%, transparent); border: 1px solid var(--tone-light); border-left-width: 4px; transition: background .15s, border-color .15s; }
+.nav a svg { width: 17px; height: 17px; flex: none; color: var(--tone-light); }
+.nav a:hover { background: color-mix(in srgb, var(--tone) 55%, transparent); }
+.nav a[aria-current="page"] { background: var(--tone); border-color: #ffffff; color: #ffffff; }
+.nav a[aria-current="page"] svg { color: #ffffff; }
 @media (max-width: 760px) { .nav { width: 100%; } .nav a { flex: 1 1 auto; justify-content: center; font-size: 0.88rem; padding: 7px 10px; } }
 /* 한 칸짜리 화면(퇴직정산 보수총액 찾기) */
 .narrow { max-width: 720px; margin: 0 auto; }
@@ -253,3 +257,9 @@ button, a, label, input { touch-action: manipulation; }
 .sheet.fit { width: fit-content; max-width: 100%; }
 .empty-state { text-align: center; color: var(--muted); padding: 30px 12px; font-size: 0.9rem; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* 퇴직정산 보수총액 목록: 회사명 · 이름, 오른쪽 끝 X */
+.found-top .found-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; flex: 1; min-width: 0; }
+.found-co { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
+.found-top .x { align-self: center; }
+.found-top .x:hover { color: var(--pay); background: var(--line); }

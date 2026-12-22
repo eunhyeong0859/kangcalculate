@@ -11,6 +11,8 @@ export interface TextItem {
 }
 export interface TextContent {
   items: TextItem[];
+  // 쪽 크기 [x0, y0, x1, y1] (pdf.js page.view = CropBox). 있으면 이 크기를 A4 기준으로 맞춰 읽는다
+  view?: number[];
 }
 export interface ParseCfg {
   gross: string[];
@@ -32,7 +34,7 @@ export interface Parsed {
   nontax: number;
 }
 
-interface Item { s: string; x: number; y: number; w: number; cx: number }
+interface Item { s: string; x: number; y: number; w: number; h: number; cx: number }
 interface Line { y: number; items: Item[] }
 interface Hit { x0: number; x1: number; cx: number; y: number }
 
@@ -45,8 +47,11 @@ const median = (a: number[]): number => {
   return s.length ? s[s.length >> 1] : 0;
 };
 
-// 아래 위치 기준(줄 간격·칸 거리)은 보통 크기(글자 6~14pt) 명세서에 맞춰져 있다.
-// 확대·축소해서 저장한 PDF나 쪽이 돌아간 PDF는 글자 크기와 방향을 보통 명세서처럼 바로잡은 뒤 읽는다.
+// 아래 위치 기준(줄 간격·칸 거리·같은 줄 허용 오차)은 A4(595.32 × 841.92pt) 쪽에 맞춰져 있다.
+// 확대·축소해서 저장한 PDF(예: 172% 크기 쪽)는 쪽 크기를 A4로 바로잡은 좌표계에서 읽고,
+// 쪽이 돌아간 PDF는 대부분의 글자가 바로 서도록 90° 단위로 돌린 뒤 읽는다.
+const A4_SHORT = 595.32;
+const A4_LONG = 841.92;
 const NORMAL_SIZE = 9;
 function toItems(tc: TextContent): Item[] {
   const raw = tc.items.filter((it) => it.str && it.str.trim() && it.transform?.length >= 6);
@@ -54,15 +59,30 @@ function toItems(tc: TextContent): Item[] {
   const ang = median(raw.map((it) => Math.atan2(it.transform[1], it.transform[0])));
   const q = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
   const cos = Math.round(Math.cos(q)), sin = Math.round(Math.sin(q));
-  // 글자 크기: 본문 글자 높이가 보통 범위를 벗어나면 그 비율만큼 좌표를 늘이거나 줄인다
-  const size = median(raw.map((it) => Math.hypot(it.transform[2], it.transform[3])).filter((v) => v > 0));
-  const k = !size || (size >= 6 && size <= 14) ? 1 : NORMAL_SIZE / size;
+  // 쪽 크기: 글자를 바로 세운 방향의 가로·세로를 A4(세로 쪽이면 세로 A4, 가로 쪽이면 가로 A4)에 맞춘다
+  const v = tc.view && tc.view.length >= 4 && tc.view.every(Number.isFinite) ? tc.view : null;
+  const ox = v ? Math.min(v[0], v[2]) : 0, oy = v ? Math.min(v[1], v[3]) : 0;
+  let kx = 1, ky = 1;
+  if (v) {
+    const pw = Math.abs(v[2] - v[0]), ph = Math.abs(v[3] - v[1]);
+    const [uw, uh] = sin ? [ph, pw] : [pw, ph];
+    if (uw > 0 && uh > 0) {
+      kx = (uw > uh ? A4_LONG : A4_SHORT) / uw;
+      ky = (uw > uh ? A4_SHORT : A4_LONG) / uh;
+    }
+  }
+  // 글자 크기: 쪽을 맞춘 뒤에도 본문 글자 높이가 보통 범위를 벗어나면(쪽 크기는 그대로 두고 내용만 키운 PDF 등) 그 비율만큼 더 맞춘다
+  const size = median(raw.map((it) => Math.hypot(it.transform[2], it.transform[3]) * ky).filter((s) => s > 0));
+  const f = !size || (size >= 6 && size <= 14) ? 1 : NORMAL_SIZE / size;
+  kx *= f;
+  ky *= f;
   return raw.map((it) => {
-    const px = it.transform[4], py = it.transform[5];
-    const x = (px * cos + py * sin) * k;
-    const y = (py * cos - px * sin) * k;
-    const w = Math.abs(it.width || 0) * k;
-    return { s: (it.str as string).trim(), x, y, w, cx: x + w / 2 };
+    const px = it.transform[4] - ox, py = it.transform[5] - oy;
+    const x = (px * cos + py * sin) * kx;
+    const y = (py * cos - px * sin) * ky;
+    const w = Math.abs(it.width || 0) * kx;
+    const h = Math.hypot(it.transform[2], it.transform[3]) * ky;
+    return { s: (it.str as string).trim(), x, y, w, h, cx: x + w / 2 };
   });
 }
 
@@ -77,8 +97,32 @@ function groupLines(items: Item[]): Line[] {
     if (line) line.items.push(it);
     else lines.push({ y: it.y, items: [it] });
   }
-  lines.forEach((l) => l.items.sort((a, b) => a.x - b.x));
+  lines.forEach((l) => {
+    l.items.sort((a, b) => a.x - b.x);
+    l.items = joinNumbers(l.items);
+  });
   return lines;
+}
+
+// 한 금액이 여러 글자 조각으로 나뉜 경우("-" "113,549", "2,610" "," "092")를 붙인다.
+// 바로 붙어 있는(간격이 글자 높이의 절반 미만인) 숫자 조각끼리만 붙이므로 옆 칸의 금액이나 "-" 빈칸과는 섞이지 않는다.
+const NUM_PART = /^[-−]?[\d,.]*$/;
+function joinNumbers(items: Item[]): Item[] {
+  const out: Item[] = [];
+  for (const it of items) {
+    const s = it.s.replace(/−/g, "-");
+    const prev = out[out.length - 1];
+    if (prev && NUM_PART.test(prev.s) && NUM_PART.test(s) && !s.startsWith("-") && /\d|^-$/.test(prev.s) &&
+      it.x - (prev.x + prev.w) < Math.max(prev.h, it.h) * 0.5) {
+      const x1 = it.x + it.w;
+      prev.s += s;
+      prev.w = x1 - prev.x;
+      prev.cx = prev.x + prev.w / 2;
+      continue;
+    }
+    out.push({ ...it, s });
+  }
+  return out;
 }
 
 // 한 줄 안에서 연속된 항목을 이어 붙여 라벨과 정확히 일치하는 구간을 찾는다 ("지 급 합 계"처럼 글자가 쪼개진 경우 포함)
@@ -128,6 +172,11 @@ function valueFor(lines: Line[], hit: Hit): number | null {
   return null;
 }
 
+// 같은 이름의 항목이 여러 곳에 있으면 위에서부터 모두 (값을 못 찾은 곳은 null)
+function lookupAll(lines: Line[], label: string): (number | null)[] {
+  return findLabels(lines, label).map((hit) => valueFor(lines, hit));
+}
+
 function lookup(lines: Line[], aliases: string[]): number | null {
   for (const a of aliases) {
     for (const hit of findLabels(lines, a)) {
@@ -138,18 +187,28 @@ function lookup(lines: Line[], aliases: string[]): number | null {
   return null;
 }
 
+// 귀속연월: 제목("2024년 05월 급여명세서")을 먼저 보고, 지급일·입사일 같은 날짜(일까지 있는 것)는 귀속연월로 보지 않는다
 function detectPeriod(lines: Line[]): Period | null {
-  const text = lines.map((l) => l.items.map((i) => i.s).join(" ")).join("\n");
-  const m =
-    text.match(/(20\d{2})\s*년\s*(\d{1,2})\s*월[^\n]{0,6}급여/) ||
-    text.match(/(20\d{2})\s*년\s*(\d{1,2})\s*월/) ||
-    text.match(/(20\d{2})\s*[.\-/]\s*(\d{1,2})\s*월?\s*(분|귀속)/);
-  // 13월·0월처럼 달이 아닌 숫자는 읽지 않는다
-  return m && +m[2] >= 1 && +m[2] <= 12 ? { year: +m[1], month: +m[2] } : null;
+  const texts = lines.map((l) => norm(l.items.map((i) => i.s).join("")));
+  const ok = (m: RegExpMatchArray | null) => (m && +m[2] >= 1 && +m[2] <= 12 ? { year: +m[1], month: +m[2] } : null);
+  const patterns = [
+    /(20\d{2})년(\d{1,2})월(?:분)?(?:\([^)]*\))?급여명세서/,
+    /(20\d{2})년(\d{1,2})월[^\d]{0,6}급여/,
+    /(20\d{2})년(\d{1,2})월(?!\d{1,2}일)/,
+    /(20\d{2})[.\-/](\d{1,2})월?(?:분|귀속)/,
+  ];
+  for (const re of patterns) {
+    for (const t of texts) {
+      const p = ok(t.match(re));
+      if (p) return p;
+    }
+  }
+  return null;
 }
 
 function detectName(lines: Line[]): string {
-  for (const hit of findLabels(lines, "성명", 30)) {
+  // "성      명"처럼 글자 사이를 넓게 띄운 양식도 있다
+  for (const hit of findLabels(lines, "성명", 40)) {
     const same = lines.find((l) => Math.abs(l.y - hit.y) < 2);
     const next = same?.items.find(
       (it) => it.x >= hit.x1 + 2 && it.x - hit.x1 < 160 && !/[:：]/.test(it.s),
@@ -215,6 +274,11 @@ function detectDate(lines: Line[], labels: string[]): string {
     }
   }
   return "";
+}
+
+// 같은 이름의 항목을 쪽 안의 위치마다 모두 읽는다 (검사·확인용)
+export function readAll(textContent: TextContent, label: string): (number | null)[] {
+  return lookupAll(groupLines(toItems(textContent)), label);
 }
 
 export function parsePage(textContent: TextContent, cfg: ParseCfg): Parsed {

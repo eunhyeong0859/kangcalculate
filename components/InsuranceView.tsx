@@ -166,7 +166,11 @@ function computeSlot(slot: Slot, mode: Mode, cfg: ParseCfg, nontax: string[]) {
   const problem = filled ? settleError(input) : "";
   const ready = filled && !problem;
   const names = [...new Set(data.map((x) => x.name).filter(Boolean))];
-  return { year, xlGrid, auto, val, hired, lost, r, ready, problem, names };
+  // 회사명: 명세서에서 가장 많이 읽힌 것
+  const cfreq: Record<string, number> = {};
+  data.forEach((x) => { if (x.company) cfreq[x.company] = (cfreq[x.company] || 0) + 1; });
+  const company = Object.keys(cfreq).sort((a, b) => cfreq[b] - cfreq[a])[0] || "";
+  return { year, xlGrid, auto, val, hired, lost, r, ready, problem, names, company };
 }
 type Computed = ReturnType<typeof computeSlot>;
 
@@ -189,9 +193,10 @@ function yearEndRow(slot: Slot, c: Computed) {
   };
 }
 
-// 퇴직정산 결과를 Supabase retirement_settlements 행으로 만든다 (명세서의 이름으로 나중에 찾는다)
+// 퇴직정산 결과를 Supabase retirement_settlements 행으로 만든다 ('퇴직정산 보수총액 찾기' 목록에 회사명·이름·보수총액으로 보인다)
 function retireRow(slot: Slot, c: Computed) {
   return {
+    company_name: c.company ? c.company.slice(0, 100) : null,
     employee_name: c.names[0],
     settlement_year: numOf(c.val("year")),
     hire_date: isoDate(c.hired),
@@ -238,7 +243,7 @@ export default function InsuranceView() {
   const names = calc[mode].names;
   const mixedWarning = names.length > 1 ? `서로 다른 직원(${names.join(", ")})의 명세서가 섞여 있습니다.` : "";
 
-  // ── 정산 결과 저장: 연말정산은 보험료, 퇴직정산은 보수총액(이름으로 찾기용). 같은 내용은 다시 저장하지 않는다.
+  // ── 정산 결과 저장: 연말정산은 보험료(정산 구분을 바꿀 때), 퇴직정산은 보수총액('보수총액 기억하기'를 누를 때). 같은 내용은 다시 저장하지 않는다.
   const SAVE_LABEL: Record<Mode, string> = { year: "연말정산 보험료를", retire: "퇴직정산 보수총액을" };
   async function save(kind: Mode): Promise<string> {
     const c = calc[kind];
@@ -249,7 +254,7 @@ export default function InsuranceView() {
     const yRow = kind === "year" ? yearEndRow(slots.year, c) : null;
     const rRow = kind === "retire" ? retireRow(slots.retire, c) : null;
     const key = JSON.stringify(yRow ?? rRow);
-    if (key === lastSaved.current[kind]) return "";
+    if (key === lastSaved.current[kind]) return kind === "retire" ? "이미 기억한 보수총액입니다." : "";
     lastSaved.current[kind] = key;
     const db = createClient();
     const { error } = yRow ? await db.from("year_end_settlements").insert(yRow) : await db.from("retirement_settlements").insert(rRow!);
@@ -257,7 +262,9 @@ export default function InsuranceView() {
       lastSaved.current[kind] = "";
       return dbErrorText(error, `${SAVE_LABEL[kind]} 저장하지 못했습니다.`);
     }
-    return `${SAVE_LABEL[kind]} 저장했습니다.` + (rRow ? ` (${rRow.employee_name} 이름으로 찾을 수 있음)` : "");
+    return rRow
+      ? `${rRow.employee_name}님의 보수총액을 기억했습니다. '퇴직정산 보수총액 찾기'에서 볼 수 있습니다.`
+      : `${SAVE_LABEL[kind]} 저장했습니다.`;
   }
   async function saveAll(kinds: Mode[]) {
     if (!kinds.some((k) => calc[k].ready)) return;
@@ -266,17 +273,17 @@ export default function InsuranceView() {
     setSaveMsg((p) => (msgs.length ? msgs.join(" ") : p === "저장 중…" ? "" : p));
   }
 
-  // 정산 구분을 바꿀 때 마친 쪽을 저장한다
+  // 정산 구분을 바꿀 때 마친 연말정산을 저장한다 (퇴직정산 보수총액은 '보수총액 기억하기'로만)
   function changeMode(next: Mode) {
     if (next === mode) return;
-    void saveAll([mode]);
+    if (mode === "year") void saveAll(["year"]);
     setMode(next);
   }
 
-  function finish() {
-    if (!calc.year.ready || !calc.retire.ready) {
-      const miss = (["year", "retire"] as const).filter((k) => !calc[k].ready).map((k) => MODE_LABEL[k]);
-      showToast(`${miss.join("·")} 입력값이 아직 부족합니다.`);
+  // 보수총액 기억하기: 퇴직정산만 마쳐도 된다 (연말정산을 마쳤으면 함께 저장)
+  function remember() {
+    if (!calc.retire.ready) {
+      showToast("퇴직정산 입력값이 아직 부족합니다. 정산 구분을 퇴직정산으로 바꿔 명세서를 올려 주세요.");
       return;
     }
     void saveAll(["year", "retire"]);
@@ -297,9 +304,15 @@ export default function InsuranceView() {
         const pages = await readPdfPages(f);
         if (!hasText(pages)) { setStatus("글자가 없는 PDF(스캔 이미지)라 읽을 수 없음", true); continue; }
         const found: RowSrc[] = [];
+        // 일부 항목만 읽힌 쪽이 있으면 어떤 항목을 못 읽었는지 파일 옆에 적는다 (못 읽은 값은 0원으로 채우지 않고 비워 둔다)
+        const miss = { gross: 0, health: 0, ltc: 0, period: 0 };
         pages.forEach((text, i) => {
           const p = parsePage(text, cfg);
           if (p.gross == null && p.health == null && p.ltc == null) return;
+          if (p.gross == null) miss.gross++;
+          if (p.health == null) miss.health++;
+          if (p.ltc == null) miss.ltc++;
+          if (!p.period) miss.period++;
           found.push({ id: id + i / 100, file: f.name, page: i + 1, text, period: p.period, name: p.name });
         });
         patch(target, (s) => {
@@ -311,7 +324,9 @@ export default function InsuranceView() {
           }
           return { rows: next };
         });
-        if (found.length) setStatus(`${found.length}개월 읽음`);
+        const missNames = ([["period", "귀속월"], ["gross", "지급합계"], ["health", "건강보험"], ["ltc", "장기요양"]] as const)
+          .filter(([k]) => miss[k]).map(([k, n]) => `${n} ${miss[k]}`);
+        if (found.length) setStatus(`${found.length}개월 읽음` + (missNames.length ? ` · 못 읽음: ${missNames.join(", ")}` : ""));
         else setStatus("항목을 찾지 못함", true);
       } catch (e) {
         setStatus(pdfErrorStatus(e), true);
@@ -459,7 +474,7 @@ export default function InsuranceView() {
                 <label><input type="radio" name="mode" value="year" checked={m === "year"} onChange={() => changeMode("year")} />연말정산</label>
                 <label><input type="radio" name="mode" value="retire" checked={m === "retire"} onChange={() => changeMode("retire")} />퇴직정산</label>
               </div>
-              <button className="btn" type="button" onClick={finish}>업로드 완료</button>
+              <button className="btn" type="button" onClick={remember}>보수총액 기억하기</button>
               </div>
             </div>
             <div className="settle">
