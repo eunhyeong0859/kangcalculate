@@ -127,16 +127,19 @@ export function NumCell({
   );
 }
 
-// PDF 끌어다 놓기 / 눌러서 선택 영역
+// PDF·엑셀 끌어다 놓기 / 눌러서 선택 영역
+export const PDF_XLSX_ACCEPT = "application/pdf,.pdf,.xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 export function DropZone({
   id,
   onFiles,
   row,
+  accept = "application/pdf,.pdf",
   children,
 }: {
   id: string;
   onFiles: (files: FileList) => void;
   row?: boolean;
+  accept?: string;
   children: React.ReactNode;
 }) {
   const [over, setOver] = useState(false);
@@ -170,7 +173,7 @@ export function DropZone({
         ref={input}
         type="file"
         id={id}
-        accept="application/pdf,.pdf"
+        accept={accept}
         multiple
         hidden
         onChange={(e) => {
@@ -182,7 +185,7 @@ export function DropZone({
   );
 }
 
-// 영역 밖 아무 곳에 PDF를 놓아도 받는다
+// 영역 밖 아무 곳에 PDF·엑셀을 놓아도 받는다
 export function usePageDrop(onFiles: (files: FileList) => void) {
   const cb = useRef(onFiles);
   useEffect(() => {

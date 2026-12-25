@@ -263,3 +263,72 @@ button, a, label, input { touch-action: manipulation; }
 .found-co { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
 .found-top .x { align-self: center; }
 .found-top .x:hover { color: var(--pay); background: var(--line); }
+
+/* 급여내역 엑셀 미리보기: 화면 전체 너비의 스프레드시트 (위 헤더·아래 합계·순번/성명 고정) */
+.pxl { margin: 14px 0 0; gap: 8px; }
+.pxl.full { position: fixed; inset: 0; z-index: 60; margin: 0; border-radius: 0; grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+.pxl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.pxl-head h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 1.05rem; margin: 0; }
+.pxl-period { font-family: var(--font-num); font-weight: 600; color: var(--accent); }
+.pxl-type { font-size: 0.78rem; font-weight: 700; border: 1px solid var(--cell-line); background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 1px 9px; }
+.pxl-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 0.84rem; }
+.pxl-stats div { display: flex; gap: 5px; align-items: baseline; }
+.pxl-stats dt { color: var(--muted); }
+.pxl-stats dd { margin: 0; font-family: var(--font-num); font-weight: 600; }
+.pxl-pick { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.pxl select { font: inherit; font-size: 0.86rem; color: var(--ink); background: var(--panel); border: 1px solid var(--field-line); border-radius: 8px; padding: 5px 8px; max-width: 22em; }
+.pxl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.pxl-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 0.86rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+.pxl-chk input { accent-color: var(--accent); width: 16px; height: 16px; }
+.pxl-search { font: inherit; font-size: 0.86rem; color: var(--ink); background: var(--panel); border: 1px solid var(--field-line); border-radius: 8px; padding: 5px 10px; width: 12em; }
+.pxl-search:focus-visible, .pxl select:focus-visible, .pxl-scroll:focus-visible, .pxl summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pxl-colset { position: relative; }
+.pxl-colset summary { list-style: none; }
+.pxl-colset summary::-webkit-details-marker { display: none; }
+.pxl-colpop { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: min(560px, 90vw); max-height: 60vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow), 0 10px 30px rgba(0,0,0,.12); padding: 10px 12px; display: grid; gap: 8px; }
+.pxl-colpop-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pxl-colpop fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0; padding: 4px 10px 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 10px; }
+.pxl-colpop legend { font-size: 0.8rem; font-weight: 700; color: var(--muted); padding: 0 4px; }
+.pxl-colpop label { display: flex; align-items: center; gap: 5px; font-size: 0.82rem; cursor: pointer; min-height: 24px; }
+.pxl-colpop label input { accent-color: var(--accent); }
+.pxl-colpop label.unused { color: var(--muted); }
+.pxl-colpop label small { margin-left: auto; font-family: var(--font-num); font-size: 0.7rem; color: var(--muted); }
+.pxl-warn { margin: 0; padding: 6px 10px 6px 26px; border: 1px solid var(--pay); background: var(--pay-soft); color: var(--pay); border-radius: 8px; font-size: 0.84rem; font-weight: 600; display: grid; gap: 2px; }
+.pxl-foot { overflow-wrap: anywhere; }
+
+.pxl-scroll { overflow: auto; max-height: min(72vh, 900px); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.pxl.full .pxl-scroll { max-height: none; min-height: 0; }
+.pxl-table { --sk1: 46px; border-collapse: separate; border-spacing: 0; font-size: 0.8rem; font-variant-numeric: tabular-nums; min-width: 100%; }
+.pxl-table th, .pxl-table td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px 7px; white-space: nowrap; height: 28px; }
+.pxl-table thead { position: sticky; top: 0; z-index: 3; }
+.pxl-table thead th { background: var(--head); color: var(--ink); font-weight: 700; font-size: 0.76rem; text-align: center; line-height: 1.25; white-space: normal; word-break: keep-all; min-width: 56px; }
+.pxl-table thead th.grp { background: color-mix(in srgb, var(--accent-soft) 70%, var(--head)); }
+.pxl-table thead th small { display: block; font-weight: 500; font-size: 0.7rem; color: var(--muted); }
+.pxl-table thead th.emph { background: var(--accent); color: var(--accent-ink); }
+.pxl-table thead th.emph small { color: inherit; opacity: .85; }
+.pxl-table .gs { border-left: 2px solid var(--field-line); }
+.pxl-table td.num { text-align: right; font-family: var(--font-num); }
+.pxl-table td.seq { text-align: center; color: var(--muted); font-weight: 600; }
+.pxl-table td.date { text-align: center; font-family: var(--font-num); }
+.pxl-table td.txt { text-align: center; }
+.pxl-table td.neg { color: var(--pay); }
+.pxl-table td.tot { font-weight: 600; }
+.pxl-table td.emph { font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.pxl-table td.emph.neg { color: var(--pay); }
+.pxl-table td.unk { background: var(--edit-soft); color: var(--edit); font-weight: 700; text-align: center; }
+.pxl-table tbody tr:hover td { background: color-mix(in srgb, var(--accent-soft) 55%, var(--panel)); }
+.pxl-table tbody td { background: var(--panel); }
+.pxl-table tbody td.emph { background: var(--accent-soft); }
+.pxl-table tfoot { position: sticky; bottom: 0; z-index: 3; }
+.pxl-table tfoot td, .pxl-table tfoot th { background: var(--head); font-weight: 700; border-top: 2px solid var(--ink); }
+.pxl-table tfoot th.lbl { text-align: center; letter-spacing: 0.3em; }
+.pxl-table tfoot td.emph { background: var(--accent); color: var(--accent-ink); }
+.pxl-table tfoot td.bad { background: var(--pay-soft); color: var(--pay); outline: 2px solid var(--pay); outline-offset: -2px; }
+/* 순번·성명 열 고정 */
+.pxl-table .stk { position: sticky; z-index: 2; }
+.pxl-table .s1 { left: 0; width: var(--sk1); min-width: var(--sk1); max-width: var(--sk1); }
+.pxl-table .s2 { left: var(--sk1); min-width: 76px; box-shadow: 2px 0 0 var(--field-line); }
+.pxl-table .s2.s2only { left: 0; }
+.pxl-table td.s2 { font-weight: 700; }
+.pxl-table td.pxl-none { text-align: center; color: var(--muted); padding: 24px; }
+@media (max-width: 640px) { .pxl-pick { margin-left: 0; } .pxl-search { width: 100%; } }

@@ -6,9 +6,12 @@ import { fmt, numOf, signed } from "@/lib/format";
 import { nextDay, nhisSettle, settleError } from "@/lib/nhis";
 import { hasText, parsePage, type ParseCfg, type Parsed, type Period, type TextContent } from "@/lib/parser";
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
+import { isExcel } from "@/lib/payroll/read";
 import { createClient } from "@/lib/supabase/client";
 import { useStored } from "@/lib/useStored";
-import { CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
+import PayrollExcelSection from "./payroll/PayrollExcelSection";
+import { usePayrollFiles } from "./payroll/usePayrollFiles";
+import { CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, PDF_XLSX_ACCEPT, useToast, usePageDrop, type UploadEntry } from "./ui";
 
 const DEFAULT_NONTAX = ["식대"];
 const SUGGEST = ["식대", "차량유지비", "자가운전보조금", "육아수당", "보육수당", "연구활동비", "야간근로수당"];
@@ -220,6 +223,8 @@ export default function InsuranceView() {
   const lastSaved = useRef<Partial<Record<Mode, string>>>({});
   const [ntInput, setNtInput] = useState("");
   const [toast, showToast] = useToast();
+  // 급여내역 엑셀(미리보기 전용, 보험료 계산에는 쓰지 않음)
+  const payroll = usePayrollFiles();
 
   const cfg = useMemo<ParseCfg>(() => ({ ...ALIASES, nontax }), [nontax]);
   const calc = useMemo(
@@ -290,10 +295,12 @@ export default function InsuranceView() {
     setShowSum(true);
   }
 
-  // ── PDF 올리기
+  // ── PDF·엑셀 올리기 (엑셀은 아래 급여내역 표로)
   async function handleFiles(list: FileList) {
+    const excels = [...list].filter(isExcel);
+    if (excels.length) void payroll.addFiles(excels);
     const pdfs = [...list].filter(isPdf);
-    if (!pdfs.length) { showToast("PDF 파일만 올릴 수 있습니다."); return; }
+    if (!pdfs.length) { if (!excels.length) showToast("PDF 또는 엑셀(.xlsx) 파일만 올릴 수 있습니다."); return; }
     const target = mode;
     for (const f of pdfs) {
       const id = Date.now() + Math.random();
@@ -337,7 +344,7 @@ export default function InsuranceView() {
 
   // 연말정산·퇴직정산 기록과 합계를 모두 비운다
   function reset() {
-    setSlots(EMPTY_SLOTS); setMode("year"); setShowSum(false); setSaveMsg(""); lastSaved.current = {};
+    setSlots(EMPTY_SLOTS); setMode("year"); setShowSum(false); setSaveMsg(""); lastSaved.current = {}; payroll.clear();
   }
 
   // ── 엑셀 월별 표 편집
@@ -413,15 +420,15 @@ export default function InsuranceView() {
           </section>
 
           <section className="panel" aria-labelledby="h-upload">
-            <div className="ph"><h2 id="h-upload"><IcoFile />급여명세서 PDF</h2></div>
-            <DropZone id="file" onFiles={handleFiles}>
+            <div className="ph"><h2 id="h-upload"><IcoFile />급여명세서 PDF · 급여내역 엑셀</h2></div>
+            <DropZone id="file" accept={PDF_XLSX_ACCEPT} onFiles={handleFiles}>
               <span className="up" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16" /></svg>
               </span>
-              <strong>PDF를 끌어다 놓거나 눌러서 선택</strong>
-              <span className="hint">여러 달 치를 한 번에 올릴 수 있습니다. 여러 쪽짜리 PDF는 쪽마다 한 달로 읽습니다.</span>
+              <strong>PDF·엑셀을 끌어다 놓거나 눌러서 선택</strong>
+              <span className="hint">여러 달 치를 한 번에 올릴 수 있습니다. 여러 쪽짜리 PDF는 쪽마다 한 달로 읽습니다. 급여내역 엑셀(.xlsx)은 아래에 표로 보여 줍니다.</span>
             </DropZone>
-            <FileList files={files} />
+            <FileList files={[...files, ...payroll.files]} />
             <div className="toast" role="status">{mixedWarning || toast}</div>
             <div className="upload-foot">
               <button className="btn quiet" type="button" onClick={reset}>모두 지우기</button>
@@ -582,6 +589,7 @@ export default function InsuranceView() {
           </section>
         </div>
       </div>
+      <PayrollExcelSection payroll={payroll} />
     </main>
   );
 }

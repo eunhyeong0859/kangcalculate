@@ -9,8 +9,11 @@ import { downloadDcPdf } from "@/lib/dcPdf";
 import { digits, fmt } from "@/lib/format";
 import { hasText, parsePage } from "@/lib/parser";
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
+import { isExcel } from "@/lib/payroll/read";
 import { useStored } from "@/lib/useStored";
-import { ConfirmButton, CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
+import PayrollExcelSection from "./payroll/PayrollExcelSection";
+import { usePayrollFiles } from "./payroll/usePayrollFiles";
+import { ConfirmButton, CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, PDF_XLSX_ACCEPT, useToast, usePageDrop, type UploadEntry } from "./ui";
 
 // 회사명만 이 브라우저에 기억한다. 근로자 명단·주민번호·임금은 저장하지 않는다(새로고침하거나 닫으면 사라짐).
 const DEFAULT_SAVED = { company: "" };
@@ -27,6 +30,8 @@ export default function DcView() {
   const [files, setFiles] = useState<UploadEntry[]>([]);
   const [toast, showToast] = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+  // 급여내역 엑셀(미리보기 전용, DC형 계산에는 쓰지 않음)
+  const payroll = usePayrollFiles();
 
   // 비동기 PDF 읽기 도중에도 최신 상태에서 이어 쓰도록 ref를 함께 갱신한다
   const update = (fn: (d: DcState) => DcState): DcState => {
@@ -41,10 +46,12 @@ export default function DcView() {
   const tab: DcTab = dc.tab !== "list" && !years.includes(dc.tab) ? "list" : dc.tab;
   const sumAll = (f: (w: Worker) => number) => workers.reduce((s, w) => s + f(w), 0);
 
-  // ── PDF 올리기
+  // ── PDF·엑셀 올리기 (엑셀은 아래 급여내역 표로)
   async function handleFiles(list: FileList) {
+    const excels = [...list].filter(isExcel);
+    if (excels.length) void payroll.addFiles(excels);
     const pdfs = [...list].filter(isPdf);
-    if (!pdfs.length) { showToast("PDF 파일만 올릴 수 있습니다."); return; }
+    if (!pdfs.length) { if (!excels.length) showToast("PDF 또는 엑셀(.xlsx) 파일만 올릴 수 있습니다."); return; }
     let outside = 0;
     let lastYear: number | null = null;
     for (const f of pdfs) {
@@ -232,21 +239,21 @@ export default function DcView() {
 
         <section className="panel" aria-labelledby="h-dc-pdf">
           <div className="ph">
-            <h2 id="h-dc-pdf"><IcoFile />급여명세서 PDF</h2>
-            <button className="btn quiet" type="button" onClick={() => { update(() => emptyDc()); setFiles([]); showToast(""); }}>
+            <h2 id="h-dc-pdf"><IcoFile />급여명세서 PDF · 급여내역 엑셀</h2>
+            <button className="btn quiet" type="button" onClick={() => { update(() => emptyDc()); setFiles([]); payroll.clear(); showToast(""); }}>
               모두 지우기
             </button>
           </div>
-          <DropZone id="dc-file" row onFiles={handleFiles}>
+          <DropZone id="dc-file" row accept={PDF_XLSX_ACCEPT} onFiles={handleFiles}>
             <span className="up" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16" /></svg>
             </span>
             <span>
-              <strong>PDF를 끌어다 놓거나 눌러서 선택</strong>
-              <span className="hint" style={{ display: "block" }}>명세서의 지급합계를 그 달 임금으로 채웁니다. 회사명·이름·주민번호·입사일·퇴사일도 함께 등록됩니다.</span>
+              <strong>PDF·엑셀을 끌어다 놓거나 눌러서 선택</strong>
+              <span className="hint" style={{ display: "block" }}>명세서의 지급합계를 그 달 임금으로 채웁니다. 회사명·이름·주민번호·입사일·퇴사일도 함께 등록됩니다. 급여내역 엑셀(.xlsx)은 아래에 표로 보여 줍니다.</span>
             </span>
           </DropZone>
-          <FileList files={files} />
+          <FileList files={[...files, ...payroll.files]} />
           <div className="toast" role="status">{toast}</div>
         </section>
 
@@ -436,6 +443,7 @@ export default function DcView() {
           )}
         </div>
       </section>
+      <PayrollExcelSection payroll={payroll} />
     </main>
   );
 }
