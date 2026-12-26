@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { errText, listEmployees, listLines, type Company } from "@/lib/data";
 import {
-  DC_YEARS, dcYears, emptyDc, monthTotal, newWorker, payOf, paySum, totalOf, wageOf, withWage, yearHas,
+  DC_YEARS, dcProblem, dcYears, emptyDc, lastPaidMonth, monthTotal, newWorker, payOf, paySum, totalOf, wageOf, withWage, yearHas,
   type DcState, type DcTab, type Worker,
 } from "@/lib/dc";
-import { readDc, writeDc } from "@/lib/dcCache";
+import { loadedVersion, readDc, setLoadedVersion, writeDc } from "@/lib/dcCache";
 import { downloadDcPdf } from "@/lib/dcPdf";
 import { digits, fmt } from "@/lib/format";
 import { hasText, parsePage } from "@/lib/parser";
@@ -61,9 +61,14 @@ function DcCalculator({ client }: { client: Company | null }) {
   const { workers, wages, start } = dc;
   const years = dcYears(start);
   const tab: DcTab = dc.tab !== "list" && !years.includes(dc.tab) ? "list" : dc.tab;
-  const sumAll = (f: (w: Worker) => number) => workers.reduce((s, w) => s + f(w), 0);
+  // 입사일부터의 급여내역이 다 없는 근로자는 납입액을 계산하지 않고 합계에서도 뺀다
+  const latest = lastPaidMonth(wages);
+  const problems = new Map(workers.map((w) => [w.id, dcProblem(wages, w, start, latest)]));
+  const ready = workers.filter((w) => !problems.get(w.id));
+  const held = workers.length - ready.length;
+  const sumReady = (f: (w: Worker) => number) => ready.reduce((s, w) => s + f(w), 0);
 
-  // ── 저장된 급여내역 불러오기 (회원사를 골라 비어 있으면 자동으로)
+  // ── 저장된 급여내역 불러오기 (처음 열 때와 새 급여내역이 올라왔을 때 자동으로. 급여내역에 없는 달에 입력한 값은 그대로 둔다)
   const [loading, setLoading] = useState(false);
   async function loadPayroll(auto: boolean) {
     if (!client) return;
@@ -71,7 +76,7 @@ function DcCalculator({ client }: { client: Company | null }) {
     try {
       const [lines, employees] = await Promise.all([listLines(client.id), listEmployees(client.id)]);
       const months = new Set(lines.filter((l) => l.gross != null).map((l) => l.period)).size;
-      if (auto && dcRef.current.workers.length) return; // 기다리는 동안 입력을 시작했으면 덮지 않는다
+      setLoadedVersion(cacheKey, dataVersion);
       if (months) update((d) => mergeDc(d, lines, employees, rrns ?? undefined));
       if (months || !auto) showToast(months ? `저장된 급여내역 ${months}개월을 불러왔습니다.` : "저장된 급여내역이 없습니다.", true);
     } catch (e) { showToast(errText(e), true); }
@@ -80,8 +85,8 @@ function DcCalculator({ client }: { client: Company | null }) {
   const loadRef = useRef(loadPayroll);
   useEffect(() => { loadRef.current = loadPayroll; });
   useEffect(() => {
-    if (!dcRef.current.workers.length) void Promise.resolve().then(() => loadRef.current(true));
-  }, [dataVersion]);
+    if (loadedVersion(cacheKey) !== dataVersion) void Promise.resolve().then(() => loadRef.current(true));
+  }, [dataVersion, cacheKey]);
   // 주민번호 보기: 비밀번호가 맞으면 명부의 전체 번호로 채운다 (산정내역 PDF에도 들어간다)
   async function fillRrns() {
     const map = rrns ?? await showRrns();
@@ -114,7 +119,8 @@ function DcCalculator({ client }: { client: Company | null }) {
           const period = r.period;
           let skipped = false;
           update((d) => {
-            const s = d.start ?? period.year;
+            const hy = +(r.hired || "").slice(0, 4);
+            const s = d.start ?? Math.max(hy > 1900 ? Math.min(hy, period.year) : period.year, period.year - DC_YEARS + 1);
             if (period.year < s || period.year >= s + DC_YEARS) { skipped = true; return d.start ? d : { ...d, start: s }; }
             const name = (r.name || "").trim();
             // 가리지 않은 주민번호가 같으면 같은 사람. 아니면 이름으로 찾되, 주민번호가 다른 동명이인은 따로 둔다
@@ -232,11 +238,11 @@ function DcCalculator({ client }: { client: Company | null }) {
 
   // ── 산정내역 PDF 현출
   async function savePdf(target: Worker[], key: string) {
-    if (!target.length) { showToast("현출할 근로자가 없습니다."); return; }
+    if (!target.length) { showToast(workers.length ? "납입액을 계산할 수 있는 근로자가 없습니다. 입사일부터의 급여내역을 먼저 올려 주세요." : "현출할 근로자가 없습니다."); return; }
     setBusy(key);
     try {
       const name = await downloadDcPdf({ workers: target, wages, start, company });
-      showToast(`${name} 저장했습니다.`, true);
+      showToast(`${name} 저장했습니다.${key === "all" && held ? ` 급여내역이 빠진 ${held}명은 제외했습니다.` : ""}`, true);
     } catch {
       showToast("PDF를 만들지 못했습니다.", true);
     } finally {
@@ -318,10 +324,10 @@ function DcCalculator({ client }: { client: Company | null }) {
             <div className="stat">
               <span className="k">{tab === "list" ? "입력된 연도" : `${tab}년 납입액`}</span>
               <span className="v">
-                {tab === "list" ? `${years.filter((y) => yearHas(workers, wages, y)).length}개` : fmt(sumAll((w) => payOf(wages, w, tab) || 0)) || "–"}
+                {tab === "list" ? `${years.filter((y) => yearHas(workers, wages, y)).length}개` : fmt(sumReady((w) => payOf(wages, w, tab) || 0)) || "–"}
               </span>
             </div>
-            <div className="stat main"><span className="k">퇴직연금 납입액 합계</span><span className="v">{fmt(sumAll((w) => paySum(wages, w, years)))}</span></div>
+            <div className="stat main"><span className="k">퇴직연금 납입액 합계</span><span className="v">{fmt(sumReady((w) => paySum(wages, w, years)))}</span></div>
           </div>
         </section>
       </div>
@@ -363,7 +369,7 @@ function DcCalculator({ client }: { client: Company | null }) {
             {client && masked && <button className="btn ghost" type="button" onClick={() => void fillRrns()}>주민번호 보기</button>}
             {tab === "list" && <button className="btn ghost" type="button" onClick={addWorker}>+ 근로자 추가</button>}
             <CopyButton label={copyLabel} getText={copyData} />
-            <button className="btn" type="button" disabled={busy === "all"} onClick={() => savePdf(workers, "all")}>
+            <button className="btn" type="button" disabled={busy === "all"} onClick={() => savePdf(ready, "all")}>
               {busy === "all" ? "PDF 만드는 중…" : (
                 <>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3" /></svg>
@@ -374,11 +380,15 @@ function DcCalculator({ client }: { client: Company | null }) {
           </div>
         </div>
 
+        {held > 0 && (
+          <p className="lack"><strong>{held}명은 급여내역이 빠져 납입액을 계산하지 않았습니다.</strong> 입사한 달부터 급여내역이 모두 있어야 합니다. 빠진 달을 올리거나 연도 탭에서 직접 입력해 주세요. 일부 연도만 계산하려면 시작년도를 바꾸세요.</p>
+        )}
         <div
           id="dc-panel"
           role="tabpanel"
+          tabIndex={0}
           aria-labelledby={`dc-tab-${tab}`}
-          className={"sheet" + (tab === "list" && workers.length ? " fit" : "")}
+          className={"sheet dc-scroll" + (tab === "list" && workers.length ? " fit" : "")}
           onPaste={onPaste}
           onKeyDown={onKeyDown}
         >
@@ -422,10 +432,14 @@ function DcCalculator({ client }: { client: Company | null }) {
                         />
                       </td>
                     ))}
-                    {cols.map((y) => <td key={y} className="calc">{fmt(payOf(wages, w, y))}</td>)}
-                    <td className="calc pay">{fmt(paySum(wages, w, years))}</td>
+                    {problems.get(w.id) ? <td className="why" colSpan={cols.length + 1} title={problems.get(w.id)}>{problems.get(w.id)}</td> : (
+                      <>
+                        {cols.map((y) => <td key={y} className="calc">{fmt(payOf(wages, w, y))}</td>)}
+                        <td className="calc pay">{fmt(paySum(wages, w, years))}</td>
+                      </>
+                    )}
                     <td className="del">
-                      <button className="pdf1" type="button" disabled={busy === w.id} aria-label={`${w.name} 산정내역 PDF 현출`} onClick={() => savePdf([w], w.id)}>PDF</button>
+                      <button className="pdf1" type="button" disabled={busy === w.id || !!problems.get(w.id)} aria-label={`${w.name} 산정내역 PDF 현출`} onClick={() => savePdf([w], w.id)}>PDF</button>
                       <button className="x" type="button" aria-label={`${w.name} 삭제`} onClick={() => removeWorker(w.id)}>×</button>
                     </td>
                   </tr>
@@ -434,8 +448,8 @@ function DcCalculator({ client }: { client: Company | null }) {
               <tfoot>
                 <tr>
                   <td className="lbl" colSpan={5}>총계</td>
-                  {cols.map((y) => <td key={y} className="calc">{fmt(sumAll((w) => payOf(wages, w, y) || 0))}</td>)}
-                  <td className="calc pay">{fmt(sumAll((w) => paySum(wages, w, years)))}</td><td></td>
+                  {cols.map((y) => <td key={y} className="calc">{fmt(sumReady((w) => payOf(wages, w, y) || 0))}</td>)}
+                  <td className="calc pay">{fmt(sumReady((w) => paySum(wages, w, years)))}</td><td></td>
                 </tr>
               </tfoot>
             </table>
@@ -477,7 +491,7 @@ function DcCalculator({ client }: { client: Company | null }) {
                       );
                     })}
                     <td className="calc">{fmt(totalOf(wages, w, tab))}</td>
-                    <td className="calc pay">{fmt(payOf(wages, w, tab))}</td>
+                    <td className={"calc pay" + (problems.get(w.id) ? " held" : "")} title={problems.get(w.id) || undefined}>{problems.get(w.id) ? "계산 안 함" : fmt(payOf(wages, w, tab))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -485,8 +499,8 @@ function DcCalculator({ client }: { client: Company | null }) {
                 <tr>
                   <td className="lbl" colSpan={2}>총계</td>
                   {Array.from({ length: 12 }, (_, j) => <td key={j} className="calc">{fmt(monthTotal(workers, wages, tab, j + 1))}</td>)}
-                  <td className="calc">{fmt(sumAll((w) => totalOf(wages, w, tab) || 0))}</td>
-                  <td className="calc pay">{fmt(sumAll((w) => payOf(wages, w, tab) || 0))}</td>
+                  <td className="calc">{fmt(workers.reduce((s, w) => s + (totalOf(wages, w, tab) || 0), 0))}</td>
+                  <td className="calc pay">{fmt(sumReady((w) => payOf(wages, w, tab) || 0))}</td>
                 </tr>
               </tfoot>
             </table>

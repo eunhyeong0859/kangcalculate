@@ -2,15 +2,15 @@
 
 import { useMemo, useState } from "react";
 import { listEmployees, listLines, type Company } from "@/lib/data";
-import { dbErrorText } from "@/lib/errors";
 import { digits, fmt, numOf, signed } from "@/lib/format";
-import { nextDay, nhisSettle, settleError } from "@/lib/nhis";
+import { nextDay, nhisSettle, prevDay, settleError } from "@/lib/nhis";
 import { DEFAULT_NONTAX, retireMonths } from "@/lib/payroll/link";
-import { createClient } from "@/lib/supabase/client";
+import { monthOf, monthsBetween, periodsText } from "@/lib/period";
 import { useLoad } from "@/lib/useLoad";
 import { useStored } from "@/lib/useStored";
 import { useApp } from "../app/AppProvider";
 import { CopyButton, Ico } from "../ui";
+import NontaxEditor from "./NontaxEditor";
 
 type Key = "hired" | "lost" | "total" | "months" | "health" | "ltc";
 const FIELDS: { k: Key; label: string; sub?: string }[] = [
@@ -21,12 +21,11 @@ const FIELDS: { k: Key; label: string; sub?: string }[] = [
   { k: "health", label: "납부한 보험료 · 건강" },
   { k: "ltc", label: "납부한 보험료 · 요양" },
 ];
-const iso = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 
-// 급여명세서를 올리지 않고 저장된 급여내역으로 퇴직정산 (계산식은 보험료 합산기와 같은 lib/nhis.ts)
-export default function RetireFromPayroll({ company, onSaved }: { company: Company; onSaved: () => void }) {
-  const { dataVersion, notify } = useApp();
-  const [nontax] = useStored<string[]>("nontax", DEFAULT_NONTAX);
+// 급여명세서를 올리지 않고 저장된 급여내역으로 퇴직정산 (계산식은 lib/nhis.ts)
+export default function RetireFromPayroll({ company }: { company: Company }) {
+  const { dataVersion } = useApp();
+  const [nontax, setNontax] = useStored<string[]>("nontax", DEFAULT_NONTAX);
   const q = useLoad(`${company.id}:${dataVersion}`, async () => {
     const [lines, employees] = await Promise.all([listLines(company.id), listEmployees(company.id)]);
     return { lines, employees };
@@ -34,7 +33,6 @@ export default function RetireFromPayroll({ company, onSaved }: { company: Compa
   const [who, setWho] = useState("");
   const [yearSel, setYear] = useState<number | null>(null);
   const [manual, setManual] = useState<Partial<Record<Key, string>>>({});
-  const [busy, setBusy] = useState(false);
 
   // 급여내역이 있는 근로자만, 퇴사일이 적힌 사람 먼저
   const people = useMemo(() => {
@@ -50,46 +48,34 @@ export default function RetireFromPayroll({ company, onSaved }: { company: Compa
   const lack = (["health", "ltc"] as const).filter((k) => months.some((m) => m[k] == null));
   const sum = (f: (m: (typeof months)[number]) => number | null) => months.reduce((s, m) => s + (f(m) ?? 0), 0);
 
+  const hireDay = manual.hired ?? digits(emp?.hire_date), lostDay = manual.lost ?? nextDay(digits(emp?.leave_date));
+  // 정산년도 안에서 입사한 달(그 전 입사면 1월)부터 마지막 근무 달까지 급여내역이 모두 있어야 정산한다
+  const first = monthOf(digits(hireDay)), last = monthOf(prevDay(digits(lostDay)));
+  const from = first > `${year}-01` ? first : `${year}-01`;
+  const to = !last ? months.length ? `${year}-${String(months.at(-1)!.month).padStart(2, "0")}` : from : last < `${year}-12` ? last : `${year}-12`;
+  const holes = emp && first ? monthsBetween(from, to).filter((p) => !paid.some((m) => m.month === +p.slice(5))) : [];
+  const whole = !holes.length;
+
   const auto: Record<Key, string> = {
     hired: digits(emp?.hire_date),
     lost: nextDay(digits(emp?.leave_date)),
-    total: paid.length ? fmt(paid.reduce((s, m) => s + m.gross! - m.nontax, 0)) : "",
-    months: paid.length ? String(paid.length) : "",
-    health: months.length && !lack.includes("health") ? fmt(sum((m) => m.health)) : "",
-    ltc: months.length && !lack.includes("ltc") ? fmt(sum((m) => m.ltc)) : "",
+    total: whole && paid.length ? fmt(paid.reduce((s, m) => s + m.gross! - m.nontax, 0)) : "",
+    months: whole && paid.length ? String(paid.length) : "",
+    health: whole && months.length && !lack.includes("health") ? fmt(sum((m) => m.health)) : "",
+    ltc: whole && months.length && !lack.includes("ltc") ? fmt(sum((m) => m.ltc)) : "",
   };
   const val = (k: Key) => manual[k] ?? auto[k];
   const hired = digits(val("hired")), lost = digits(val("lost"));
-  const filled = !!emp && FIELDS.every((f) => val(f.k).trim() !== "") && hired.length === 8 && lost.length === 8;
+  const filled = !!emp && whole && FIELDS.every((f) => val(f.k).trim() !== "") && hired.length === 8 && lost.length === 8;
   const input = { retire: true, year, hired, lost, total: numOf(val("total")), months: numOf(val("months")), paidHealth: numOf(val("health")), paidLtc: numOf(val("ltc")) };
   const problem = filled ? settleError(input) : "";
   const r = filled && !problem ? nhisSettle(input) : null;
   const state = (n: number) => (n > 0 ? "pay" : n < 0 ? "refund" : "zero");
   const label = (n: number) => (n > 0 ? "추가 납부" : n < 0 ? "환급" : "차액 없음");
-  // 근무 기간 안인데 급여내역이 없는 달
-  const from = hired.slice(0, 4) === String(year) ? +hired.slice(4, 6) : 1;
-  const end = months.at(-1)?.month ?? 0;
-  const holes = Array.from({ length: Math.max(0, end - from + 1) }, (_, i) => from + i).filter((m) => !months.some((x) => x.month === m));
-
-  async function remember() {
-    if (!r || !emp) return;
-    setBusy(true);
-    const { error } = await createClient().from("retirement_settlements").insert({
-      company_name: company.name.slice(0, 100), employee_name: emp.name, settlement_year: year, hire_date: iso(hired), loss_date: iso(lost),
-      total_pay: input.total, months_worked: input.months, paid_health_premium: input.paidHealth, paid_care_premium: input.paidLtc,
-      health_settlement: r.health, care_settlement: r.ltc, files: [],
-    });
-    setBusy(false);
-    if (error) { notify(dbErrorText(error, "보수총액을 저장하지 못했습니다."), { bad: true }); return; }
-    notify(`${emp.name}님의 보수총액을 기억했습니다.`);
-    onSaved();
-  }
-
   return (
     <section className="panel" aria-labelledby="h-rp">
       <div className="ph">
         <h2 id="h-rp"><Ico><path d="M3 3h18v18H3zM3 9h18M9 3v18" /></Ico>{company.name} 퇴직정산</h2>
-        <button type="button" className="btn" disabled={!r || busy} onClick={() => void remember()}>보수총액 기억하기</button>
       </div>
       {q.error ? <p className="err" role="alert">{q.error}</p> : !q.data ? <p className="hint">불러오는 중…</p> : !people.length ? (
         <p className="hint">저장된 급여내역이 없습니다. 오른쪽 아래 + 버튼으로 급여내역을 올리면 명세서 없이 계산할 수 있습니다.</p>
@@ -118,8 +104,9 @@ export default function RetireFromPayroll({ company, onSaved }: { company: Compa
                   </tbody>
                 </table>
               </div>
-              <p className="hint">비과세 항목: {nontax.length ? nontax.join(", ") : "없음"} · 급여명세서 보험료 합산기에서 바꿀 수 있습니다.</p>
-              {holes.length > 0 && <p className="warn-t">{holes.join(", ")}월 급여내역이 없어 보수총액에서 빠졌습니다.</p>}
+              <NontaxEditor value={nontax} onChange={setNontax} />
+              {holes.length > 0 && <p className="lack" role="alert"><strong>{periodsText(holes)} 급여내역이 없어 정산할 수 없습니다.</strong> 정산년도에 근무한 달의 급여내역이 모두 있어야 합니다. 오른쪽 아래 + 버튼으로 빠진 달을 올려 주세요.</p>}
+              {!first && <p className="lack" role="alert"><strong>입사일이 없어 정산할 수 없습니다.</strong> 아래에 입사일을 입력하거나 근로자명부에 적어 주세요.</p>}
               {lack.length > 0 && <p className="warn-t">급여내역에서 {lack.map((k) => (k === "health" ? "건강보험" : "장기요양")).join("·")} 열을 찾지 못한 달이 있습니다. 납부한 보험료를 직접 입력해 주세요.</p>}
               <dl className="form-list">
                 {FIELDS.map((f) => (

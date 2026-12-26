@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { addEmployee, errText, listEmployees, listLines, setEmployeeRrn, updateEmployee, type Employee } from "@/lib/data";
+import { errText, listEmployees, listLines, setEmployeeRrn, updateEmployee, type Employee } from "@/lib/data";
 import { periodLabel } from "@/lib/payroll/view";
 import { useLoad } from "@/lib/useLoad";
 import { useApp } from "../app/AppProvider";
@@ -26,7 +26,6 @@ function Roster() {
   const lines = useLoad(`${company.id}:${dataVersion}`, () => listLines(company.id));
   const [show, setShow] = useState<Show>("in");
   const [q, setQ] = useState("");
-  const [name, setName] = useState("");
 
   // 근로자별 마지막 급여 달, 회원사의 가장 최근 달
   const { last, newest } = useMemo(() => {
@@ -58,16 +57,6 @@ function Roster() {
     mutate((l) => l.map((e) => (e.id === id ? { ...e, rrn_masked: masked } : e)));
     if (rrns) await showRrns();
   });
-  const add = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    void attempt(async () => {
-      const n = await addEmployee(company.id, name);
-      mutate((l) => [...l, n].sort((a, b) => a.name.localeCompare(b.name, "ko")));
-      setName(""); setShow("in"); setQ("");
-      notify(`${n.name}님을 추가했습니다.`);
-    });
-  };
   const remove = (e: Employee) => attempt(async () => {
     await updateEmployee(e.id, { deleted_at: new Date().toISOString() });
     mutate((l) => l.filter((x) => x.id !== e.id));
@@ -91,10 +80,6 @@ function Roster() {
         <div className="pv-acts">
           <input type="search" className="pxl-search" placeholder="근로자명 검색" aria-label="근로자명 검색" value={q} onChange={(e) => setQ(e.target.value)} />
           <button type="button" className="btn ghost" aria-pressed={!!rrns} onClick={() => (rrns ? hideRrns() : void showRrns())}>{rrns ? "주민번호 가리기" : "주민번호 보기"}</button>
-          <form className="add-row" onSubmit={add}>
-            <input type="text" value={name} maxLength={50} placeholder="새 근로자명" aria-label="새 근로자명" onChange={(e) => setName(e.target.value)} />
-            <button className="btn" type="submit" disabled={!name.trim()}>추가</button>
-          </form>
         </div>
       </div>
       {error ? <p className="err" role="alert">{error}</p> : !data ? <p className="hint">불러오는 중…</p> : (

@@ -34,14 +34,13 @@ function CompanyPayroll() {
   const params = useSearchParams();
   const index = useLoad(`${company.id}:${dataVersion}`, () => listLatest({ company: company.id }));
 
-  // 주소의 귀속연월·유형 → 없으면 검증된 자료 중 가장 최근 달
+  // 주소의 귀속연월·유형 → 없으면 가장 최근 달
   const list = index.data;
-  const fallback = list?.find((x) => x.verified) ?? list?.[0];
   const wanted = params.get("period");
-  const period = list?.some((x) => x.period === wanted) ? wanted! : fallback?.period ?? "";
+  const period = list?.some((x) => x.period === wanted) ? wanted! : list?.[0]?.period ?? "";
   // 유형은 인원이 많은 것부터 (기본으로 보이는 것도 이 순서)
   const types = (list?.filter((x) => x.period === period) ?? []).sort((a, b) => b.employee_count - a.employee_count);
-  const cur = types.find((x) => x.pay_type === params.get("type")) ?? types.find((x) => x.verified) ?? types[0];
+  const cur = types.find((x) => x.pay_type === params.get("type")) ?? types[0];
   const periods = useMemo(() => [...new Set((list ?? []).map((x) => x.period))], [list]);
   const at = periods.indexOf(period);
 

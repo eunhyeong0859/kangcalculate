@@ -43,9 +43,6 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 html, body { height: 100%; }
 /* 아래 여백은 오른쪽 아래 업로드 버튼이 마지막 내용을 가리지 않을 만큼 */
 main { padding: 16px 20px 88px; }
-.layout { max-width: 1680px; display: grid; grid-template-columns: minmax(0, 290px) minmax(0, 0.78fr) minmax(0, 1fr); gap: 14px; align-items: start; }
-@media (max-width: 1400px) { .layout { grid-template-columns: minmax(0, 290px) minmax(0, 1fr); } .col.c3 { grid-column: 1 / -1; } }
-@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
 .col { display: grid; gap: 14px; min-width: 0; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
@@ -53,7 +50,6 @@ main { padding: 16px 20px 88px; }
 .ph h2 { display: flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 700; margin: 0; text-wrap: balance; }
 .ico { width: 28px; height: 28px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
 .ico svg { width: 16px; height: 16px; }
-.sub { font-weight: 500; font-size: 0.82rem; color: var(--muted); }
 .hint { color: var(--muted); font-size: 0.82rem; margin: 0; }
 
 /* 비과세 칩 */
@@ -98,19 +94,8 @@ button, a, label, input { touch-action: manipulation; }
 .files .fname { overflow-wrap: anywhere; min-width: 0; flex: 1 1 9em; }
 .files .st { color: var(--muted); margin-left: auto; }
 .files .st.bad { color: var(--pay); }
-.upload-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .toast:empty { position: absolute; } /* 비어도 화면 낭독기 알림 영역으로 남겨 둔다 (display:none이면 새 안내를 읽지 않음) */
 .toast { font-size: 0.82rem; color: var(--accent); }
-
-/* 퇴직정산 보수총액 찾기 */
-.found { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 420px; overflow-y: auto; }
-.found li { border: 1px solid var(--line); background: var(--head); border-radius: 6px; padding: 8px 10px; display: grid; gap: 4px; min-width: 0; }
-.found-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.found-top strong { overflow-wrap: anywhere; min-width: 0; }
-.found-pay { display: flex; align-items: center; gap: 8px; }
-.found-pay .k { font-size: 0.78rem; font-weight: 600; color: var(--muted); }
-.found-pay .v { flex: 1; min-width: 0; font-family: var(--font-num); font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); overflow-wrap: anywhere; }
-.found-pay .v small { font-family: var(--font-body); font-size: 0.78rem; font-weight: 500; color: var(--muted); }
 
 /* 정산 입력값 (공단 입력 화면 순서) */
 .form-list { display: grid; gap: 6px; margin: 0; }
@@ -146,43 +131,9 @@ button, a, label, input { touch-action: manipulation; }
 .settle-box:has(.s.refund) .v { color: var(--refund); }
 .s.refund { background: var(--refund); color: var(--panel); }
 .s.zero { background: var(--line); color: var(--ink); }
-.save-msg:empty { position: absolute; } /* 비어도 알림 영역으로 남겨 둔다 */
 .settle-problem { margin: 0; font-size: 0.86rem; font-weight: 600; color: var(--pay); }
-.calc-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sum-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.sum-table th, .sum-table td { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: right; }
-.sum-table th:first-child { text-align: left; font-weight: 600; color: var(--muted); }
-.sum-table thead th { background: var(--head); font-size: 0.84rem; color: var(--muted); }
-.sum-table td { font-family: var(--font-num); font-weight: 600; }
-.sum-table tfoot th, .sum-table tfoot td { border-bottom: 0; background: var(--head); font-size: 1.05rem; }
-.sum-table td.pay { color: var(--pay); }
-.sum-table td.refund { color: var(--refund); }
 
-/* 엑셀 붙여넣기 시트 */
-.xl-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.xl-actions .btn { justify-content: center; }
-@media (max-width: 480px) { .xl-actions { grid-template-columns: minmax(0, 1fr); } }
 .sheet { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
-.xl-table { border-collapse: collapse; width: 100%; min-width: 430px; table-layout: fixed; font-variant-numeric: tabular-nums; }
-.xl-table th { font-size: 0.74rem; font-weight: 600; color: var(--muted); background: var(--head); padding: 5px 4px; text-align: center; line-height: 1.25; border-bottom: 1px solid var(--line); }
-.xl-table th:first-child, .xl-table td.m { text-align: center; width: 3em; }
-.xl-table td { padding: 0; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); }
-.xl-table tr:last-child td { border-bottom: 0; }
-.xl-table td.m { border-left: 0; background: var(--head); font-size: 0.8rem; font-weight: 600; color: var(--muted); padding: 4px 0; }
-.xl-table tr.has td.m { color: var(--accent); }
-.xl-in { width: 100%; border: 0; border-radius: 0; background: transparent; font-family: var(--font-num); font-size: 0.8rem; letter-spacing: -0.02em; text-align: right; padding: 5px 5px; color: var(--ink); min-width: 0; }
-.xl-in::placeholder { color: var(--muted); opacity: 1; }
-.xl-table tr.has .xl-in { background: var(--cell); }
-.xl-in:hover { background: var(--accent-soft) !important; }
-.xl-in:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--panel) !important; }
-.xl-in.edited { background: var(--edit-soft) !important; color: var(--edit); font-weight: 600; }
-.xl-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
-.legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.76rem; color: var(--muted); }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; border: 1px solid var(--cell-line); background: var(--cell); }
-.legend i.e { background: var(--edit-soft); border-color: var(--edit); }
-/* 한 칸짜리 화면(퇴직정산 보수총액 찾기) */
-.narrow { max-width: 720px; }
-.narrow .found { max-height: none; }
 .skip { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--panel); color: var(--accent); font-weight: 700; padding: 8px 14px; border-radius: 8px; box-shadow: var(--shadow); text-decoration: none; }
 .skip:focus { top: 8px; outline: 2px solid var(--accent); outline-offset: 2px; }
 .content:focus { outline: none; }
@@ -198,7 +149,7 @@ button, a, label, input { touch-action: manipulation; }
 .field input { font-family: var(--font-num); font-size: 1.1rem; font-weight: 600; background: var(--cell); border-color: var(--cell-line); }
 .field input.t { font-family: var(--font-body); font-size: 0.98rem; }
 .drop.row { grid-auto-flow: column; grid-template-columns: auto minmax(0, 1fr); justify-items: start; text-align: left; padding: 10px 12px; gap: 12px; align-items: center; }
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.8fr); gap: 10px; }
 @media (max-width: 480px) { .stats { grid-template-columns: minmax(0, 1fr); } }
 .stat { background: var(--head); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: grid; gap: 2px; min-width: 0; }
 .stat .k { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
@@ -212,7 +163,14 @@ button, a, label, input { touch-action: manipulation; }
 .tab .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 5px; vertical-align: 2px; }
 .dc-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
 .dc-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.dc-table { border-collapse: collapse; width: 100%; table-layout: fixed; font-variant-numeric: tabular-nums; }
+/* 사람이 많으면 표 안에서 스크롤하고 제목 줄과 총계는 고정한다 */
+.dc-scroll { max-height: max(300px, calc(100dvh - 250px)); overflow: auto; scroll-padding: 40px 0; }
+.dc-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dc-table thead th { position: sticky; top: 0; z-index: 2; }
+.dc-table tfoot td { position: sticky; bottom: 0; z-index: 1; background: var(--head); }
+.dc-table td.why { padding: 0 8px; font-size: 0.8rem; color: var(--edit); background: var(--edit-soft); line-height: 1.3; }
+.dc-table td.pay.held { color: var(--edit); background: var(--edit-soft); font-family: var(--font-body); font-size: 0.76rem; }
+.dc-table { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed; font-variant-numeric: tabular-nums; }
 .dc-table th { font-size: 0.74rem; font-weight: 600; color: var(--muted); background: var(--head); padding: 6px 5px; text-align: right; line-height: 1.25; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); }
 .dc-table th:first-child { border-left: 0; }
 .dc-table th.l { text-align: left; }
@@ -240,12 +198,6 @@ button, a, label, input { touch-action: manipulation; }
 .sheet.fit { width: fit-content; max-width: 100%; }
 .empty-state { text-align: center; color: var(--muted); padding: 30px 12px; font-size: 0.9rem; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-
-/* 퇴직정산 보수총액 목록: 회사명 · 이름, 오른쪽 끝 X */
-.found-top .found-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; flex: 1; min-width: 0; }
-.found-co { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
-.found-top .x { align-self: center; }
-.found-top .x:hover { color: var(--pay); background: var(--line); }
 
 /* 급여내역 엑셀 미리보기: 화면 전체 너비의 스프레드시트 (위 헤더·아래 합계·순번/성명 고정) */
 .pxl { margin: 14px 0 0; gap: 8px; }
@@ -327,15 +279,9 @@ button, a, label, input { touch-action: manipulation; }
 .navitem:hover, .navitem[aria-expanded="true"] { color: var(--accent); background: var(--accent-soft); }
 .navitem.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
 .navitem:focus-visible { outline-offset: -3px; }
-.nav-now { font-size: 13px; font-weight: 600; padding-left: 7px; border-left: 1px solid var(--cell-line); }
-.chev { width: 14px; height: 14px; }
 .menu { position: relative; display: flex; align-items: center; }
 .menu-pop { position: absolute; z-index: 40; top: 100%; left: 0; min-width: 250px; background: var(--panel); border: 1px solid var(--line); border-radius: 0 0 8px 8px; box-shadow: var(--pop); padding: 6px; display: grid; gap: 2px; }
 .menu-pop.right, .pxl-colpop.right { left: auto; right: 0; }
-.menu-item { display: grid; gap: 1px; text-align: left; font: inherit; border: 0; background: transparent; color: var(--ink); text-decoration: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; }
-.menu-item strong { font-weight: 600; }
-.menu-item span { font-size: 12px; color: var(--muted); }
-.menu-item:hover, .menu-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
 .account { margin-left: auto; display: flex; align-items: center; min-width: 0; }
 .account .menu { height: 100%; }
 
@@ -462,9 +408,14 @@ button, a, label, input { touch-action: manipulation; }
 .fld small { font-weight: 400; }
 .chips { align-items: center; }
 .chip.soft { background: var(--accent-soft); color: var(--accent); border-radius: 4px; }
-.retire-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 14px; align-items: start; max-width: 1400px; }
-.retire-grid .found { max-height: none; }
-@media (max-width: 1100px) { .retire-grid { grid-template-columns: minmax(0, 1fr); } }
+.retire { max-width: 960px; }
+.lack { margin: 0; padding: 9px 12px; font-size: 13px; border: 1px solid var(--edit); border-radius: 6px; background: var(--edit-soft); color: var(--edit); }
+.nontax { display: grid; gap: 6px; font-size: 13px; }
+.nontax .add-row input { width: 120px; }
+.info-head { width: min(960px, 100%); justify-content: space-between; min-height: 32px; }
+.info-head .acts { display: flex; gap: 8px; }
+.info-grid input[readonly] { background: var(--head); border-color: var(--line); color: var(--ink); cursor: default; }
+.chip.plain { padding-right: 12px; }
 .rp-pick { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px; }
 .blank { margin: 9vh auto 0; max-width: 440px; text-align: center; display: grid; gap: 10px; justify-items: center; }
 .blank :is(h1, h2) { margin: 0; font-size: 18px; }

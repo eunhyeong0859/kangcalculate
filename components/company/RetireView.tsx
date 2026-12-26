@@ -1,20 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import { useApp } from "../app/AppProvider";
-import RetireSearch from "../RetireSearch";
+import { useCompanyGate } from "../app/NeedCompany";
 import RetireFromPayroll from "./RetireFromPayroll";
 
-// 퇴직정산: 저장된 급여내역으로 계산 + 기억한 보수총액 목록
+// 퇴직정산: 선택한 회원사의 저장된 급여내역으로 계산한다
 export default function RetireView() {
+  const gate = useCompanyGate();
   const { selected } = useApp();
-  const [version, setVersion] = useState(0);
-  return (
-    <main>
-      <div className={selected ? "retire-grid" : "narrow"}>
-        {selected && <RetireFromPayroll key={selected.id} company={selected} onSaved={() => setVersion((v) => v + 1)} />}
-        <RetireSearch key={version} />
-      </div>
-    </main>
-  );
+  return gate ?? <main><div className="retire"><RetireFromPayroll key={selected!.id} company={selected!} /></div></main>;
 }

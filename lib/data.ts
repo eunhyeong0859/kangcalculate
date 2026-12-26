@@ -81,8 +81,6 @@ export async function listEmployees(company: string): Promise<Employee[]> {
   const rows = await all<Employee>((a, b) => db.from("employees").select(EMPLOYEE).eq("company_id", company).is("deleted_at", null).order("id").range(a, b), "근로자명부를 불러오지 못했습니다.");
   return rows.sort((a, b) => a.name.localeCompare(b.name, "ko"));
 }
-export const addEmployee = (company: string, name: string) =>
-  must<Employee>(createClient().from("employees").insert({ company_id: company, name: name.trim() }).select(EMPLOYEE).single(), "근로자를 추가하지 못했습니다.");
 export async function updateEmployee(id: string, patch: Partial<Omit<Employee, "id" | "rrn_masked">> & { deleted_at?: string | null }): Promise<void> {
   await must(createClient().from("employees").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id), "근로자 정보를 저장하지 못했습니다.");
 }

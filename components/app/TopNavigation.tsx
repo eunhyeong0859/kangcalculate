@@ -3,11 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "./AppProvider";
-import Menu from "./Menu";
-
-const Chevron = () => (
-  <svg className="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-);
 
 export default function TopNavigation() {
   const pathname = usePathname();
@@ -15,14 +10,9 @@ export default function TopNavigation() {
   const id = selected?.id;
   // 회원사 화면은 선택된 회원사 주소로 (없으면 고르라는 안내 화면)
   const of = (path: (id: string) => string) => (id ? path(id) : "/company-info");
-  const tools = [
-    { href: of((x) => `/payroll/${x}`), on: pathname.startsWith("/payroll/"), label: "급여내역", desc: "회원사별 월 급여내역" },
-    { href: "/payroll-status", on: pathname === "/payroll-status", label: "급여 등록현황", desc: "연도별로 몇 월까지 등록했는지" },
-    { href: "/insurance", on: pathname === "/insurance", label: "급여명세서 보험료 합산기", desc: "명세서 PDF로 연말·퇴직정산" },
-  ];
-  const tool = tools.find((t) => t.on);
   const employee = /^\/company-info\/[^/]+\/employee$/.test(pathname);
   const links = [
+    { href: "/payroll-status", label: "급여내역 등록현황", on: pathname === "/payroll-status" },
     { href: "/retire-search", label: "퇴직정산", on: pathname === "/retire-search" },
     { href: "/dc", label: "DC형", on: pathname === "/dc" },
     { href: of((x) => `/company-info/${x}`), label: "회원사 정보", on: pathname.startsWith("/company-info") && !employee },
@@ -35,13 +25,6 @@ export default function TopNavigation() {
         강앤파트너스
       </Link>
       <nav className="mainmenu" aria-label="주 메뉴">
-        <Menu className={"navitem" + (tool ? " on" : "")} label={<>기능{tool && <span className="nav-now">{tool.label}</span>}<Chevron /></>}>
-          {(close) => tools.map((t) => (
-            <Link key={t.label} href={t.href} className="menu-item" aria-current={t.on ? "page" : undefined} onClick={close}>
-              <strong>{t.label}</strong><span>{t.desc}</span>
-            </Link>
-          ))}
-        </Menu>
         {links.map((l) => (
           <Link key={l.label} href={l.href} className={"navitem" + (l.on ? " on" : "")} aria-current={l.on ? "page" : undefined}>{l.label}</Link>
         ))}

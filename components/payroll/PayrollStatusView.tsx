@@ -12,7 +12,7 @@ export default function PayrollStatusView() {
   return gate ?? <Status />;
 }
 
-// 급여 등록현황: 선택한 회원사의 연도별 현황 + 한 해의 모든 회원사 현황
+// 급여내역 등록현황: 선택한 회원사의 연도별 현황 + 한 해의 모든 회원사 현황
 function Status() {
   const { companies, selected, dataVersion } = useApp();
   const [year, setYear] = useState(() => new Date().getFullYear());
@@ -21,7 +21,7 @@ function Status() {
   const years = [...new Set((mine.data ?? []).map((m) => +m.period.slice(0, 4)))].sort((a, b) => b - a);
   return (
     <main>
-      <div className="page-head"><h1>급여 등록현황</h1></div>
+      <div className="page-head"><h1>급여내역 등록현황</h1></div>
       <section className="block">
         <h2>{selected!.name} · 연도별</h2>
         {mine.error ? <p className="err" role="alert">{mine.error}</p> : !mine.data ? <p className="hint">불러오는 중…</p>

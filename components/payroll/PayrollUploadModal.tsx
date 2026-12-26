@@ -86,29 +86,30 @@ export default function PayrollUploadModal({ onClose }: { onClose: () => void })
   const nameOf = (x: Item) => (x.company === "new" ? x.sheet.meta.company : list.find((c) => c.id === x.company)?.name ?? "");
   const keyOf = (x: Item) => [x.company === "new" ? "new:" + norm(x.sheet.meta.company) : x.company, x.period, x.payType.trim()].join("|");
 
+  // 같은 회원사·달·유형에서는 버전이 가장 높은 것을 쓴다. 파일명에 버전이 없으면 v1
+  const verOf = (x: Item) => Math.max(1, x.sheet.version ?? 1);
   function compare(x: Item): { text: string; tone?: "warn" | "skip" } {
-    if (x.company === "new") return { text: "새 회원사 · 첫 자료" };
     if (!x.company || !okPeriod(x.period)) return { text: "–" };
-    if (existing.error) return { text: "비교하지 못함", tone: "warn" };
-    if (!existing.data) return { text: "확인 중…" };
-    const old = existing.data.filter((e) => e.company_id === x.company && e.period === x.period && e.pay_type === x.payType.trim());
-    if (!old.length) return { text: "새 자료" };
-    const same = old.find((e) => e.content_hash === x.hash);
-    if (same) return { text: `v${same.version}과 내용이 같아 저장하지 않음`, tone: "skip" };
-    const top = old.reduce((a, b) => (b.version > a.version ? b : a));
-    const v = x.sheet.version;
-    const next = v && !old.some((e) => e.version === v) ? v : top.version + 1;
-    const n = x.sheet.rows.length - top.employee_count;
+    if (x.company !== "new" && existing.error) return { text: "비교하지 못함", tone: "warn" };
+    if (x.company !== "new" && !existing.data) return { text: "확인 중…" };
+    const v = verOf(x);
+    const old = x.company === "new" ? [] : existing.data!.filter((e) => e.company_id === x.company && e.period === x.period && e.pay_type === x.payType.trim());
+    const same = old.find((e) => e.version === v);
+    if (same?.content_hash === x.hash) return { text: `v${v}와 내용이 같아 저장하지 않음`, tone: "skip" };
+    const top = Math.max(v, ...old.map((e) => e.version), ...todo.filter((o) => keyOf(o) === keyOf(x)).map(verOf));
+    const cur = old.length ? old.reduce((a, b) => (b.version > a.version ? b : a)) : null;
+    const n = cur ? x.sheet.rows.length - cur.employee_count : 0;
     const diff = n ? ` · 인원 ${n > 0 ? "+" : ""}${n}명` : "";
-    return next < top.version
-      ? { text: `기존 v${top.version}보다 낮은 v${next}로 보관${diff}`, tone: "warn" }
-      : { text: `기존 v${top.version} → v${next}${diff}` };
+    if (v < top) return { text: `v${top}가 더 높아 v${v}는 보관만`, tone: "warn" };
+    if (same) return { text: `기존 v${v}를 이 파일로 교체${diff}`, tone: "warn" };
+    return { text: cur ? `기존 v${cur.version} → v${v} 적용${diff}` : `새 자료 · v${v} 적용` };
   }
   function blocker(x: Item): string {
     if (!x.company) return "회원사를 골라 주세요";
     if (x.company === "new" && !x.sheet.meta.company) return "엑셀에 회원사명이 없습니다. 기존 회원사를 골라 주세요";
     if (!okPeriod(x.period)) return "귀속연월을 입력해 주세요";
     if (todo.some((o) => o.id !== x.id && o.fileId === x.fileId && keyOf(o) === keyOf(x))) return "한 파일에 같은 유형의 시트가 둘 이상입니다. 급여유형을 다르게 적어 주세요";
+    if (todo.some((o) => o.id !== x.id && keyOf(o) === keyOf(x) && verOf(o) === verOf(x) && o.hash !== x.hash)) return `같은 달 v${verOf(x)} 파일이 둘 이상입니다. 하나만 남겨 주세요`;
     return "";
   }
 
@@ -132,7 +133,7 @@ export default function PayrollUploadModal({ onClose }: { onClose: () => void })
     const done: { company: string; period: string; payType: string }[] = [];
     let bad = 0;
     // 같은 달 자료가 여럿이면 낮은 버전부터 넣어 가장 높은 버전이 최신이 되게
-    for (const x of [...todo].sort((a, b) => (a.sheet.version ?? 0) - (b.sheet.version ?? 0))) {
+    for (const x of [...todo].sort((a, b) => verOf(a) - verOf(b))) {
       try {
         let company = x.company;
         const excel = x.sheet.meta.company;

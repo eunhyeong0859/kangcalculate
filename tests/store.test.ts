@@ -8,7 +8,8 @@ import { payrollXlsx } from "../lib/payroll/export.ts";
 import { mergeDc, nontaxOf, retireMonths, type LatestLine } from "../lib/payroll/link.ts";
 import { decodeSheet, encodeSheet, keyColumns, sheetHash, sheetLines, sheetProblems } from "../lib/payroll/store.ts";
 import { filterByName, matchFilter, sortRows } from "../lib/payroll/view.ts";
-import { emptyDc, payOf } from "../lib/dc.ts";
+import { dcProblem, lastPaidMonth, emptyDc, payOf } from "../lib/dc.ts";
+import { monthsBetween, periodsText } from "../lib/period.ts";
 import { sampleXlsx } from "./helpers/samplePayroll.ts";
 
 const load = async (o?: Parameters<typeof sampleXlsx>[0], name = "가나의원_급여_ver2.xlsx") => analyzeWorkbook(await readWorkbook(sampleXlsx(o)), name)[0];
@@ -71,7 +72,7 @@ const line = (o: Partial<LatestLine>): LatestLine => ({ id: 1, employee_id: "a",
 test("DC형 연동: 같은 달 유형별 금액은 더하고, 납입액은 기존 공식 그대로", () => {
   const emp = [{ id: "a", name: "김하나", rrn_masked: "900101-1******", hire_date: "2024-03-01", leave_date: null }];
   const d = mergeDc(emptyDc(), [line({ gross: 3000000 }), line({ gross: 100001, pay_type: "시급제" }), line({ period: "2025-12", gross: 2000000 }), line({ period: "2025-11", gross: null })], emp);
-  assert.equal(d.start, 2025);
+  assert.equal(d.start, 2024); // 가장 이른 입사년도부터
   assert.equal(d.workers.length, 1);
   assert.deepEqual(d.wages[d.workers[0].id], { 2026: { 1: 3100001 }, 2025: { 12: 2000000 } });
   assert.equal(payOf(d.wages, d.workers[0], 2026), Math.ceil(3100001 / 12));
@@ -87,4 +88,20 @@ test("퇴직정산 연동: 비과세 항목과 월별 합계", () => {
   assert.deepEqual(nontaxOf([{ p: "", l: "비과세", v: 5 }, ...items], []).map((i) => i.v), [5]);
   const m = retireMonths([line({ period: "2026-02", gross: 3200000, health: null, items }), line({ gross: 1000 }), line({ period: "2025-02", gross: 9 })], 2026, ["식대"]);
   assert.deepEqual(m, [{ month: 1, gross: 1000, nontax: 0, health: 0, ltc: 0 }, { month: 2, gross: 3200000, nontax: 200000, health: null, ltc: 0 }]);
+});
+
+test("DC형: 입사일부터 급여내역이 다 있어야 계산한다", () => {
+  const w = { id: "a", name: "가", rrn: "", hired: "20251115", left: "" };
+  const wages = { a: { 2025: { 11: 1, 12: 1 }, 2026: { 1: 1, 3: 0 } } };
+  assert.equal(lastPaidMonth(wages), "2026-03");
+  assert.equal(dcProblem(wages, w, 2025, "2026-03"), "2026년 2월 급여내역 없음");
+  assert.equal(dcProblem(wages, { ...w, left: "20260110" }, 2025, "2026-03"), "");
+  assert.equal(dcProblem(wages, { ...w, hired: "20250901" }, 2025, "2026-01"), "2025년 9~10월 급여내역 없음");
+  assert.equal(dcProblem(wages, { ...w, hired: "20200901" }, 2026, "2026-01"), ""); // 시작년도 전은 보지 않는다
+  assert.match(dcProblem(wages, { ...w, hired: "" }, 2025, "2026-01"), /입사일/);
+});
+test("빠진 달 문구", () => {
+  assert.deepEqual(monthsBetween("2025-11", "2026-02"), ["2025-11", "2025-12", "2026-01", "2026-02"]);
+  assert.deepEqual(monthsBetween("2026-02", "2026-01"), []);
+  assert.equal(periodsText(["2025-01", "2025-02", "2025-12", "2026-01", "2026-05"]), "2025년 1~2월, 2025년 12월~2026년 1월, 2026년 5월");
 });

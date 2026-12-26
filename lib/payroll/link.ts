@@ -33,8 +33,10 @@ export function mergeDc(d: DcState, lines: LatestLine[], employees: EmployeeLite
   const paid = lines.filter((l) => l.gross != null);
   if (!paid.length) return d;
   const ys = paid.map((l) => +l.period.slice(0, 4));
-  const start = d.start ?? Math.max(Math.min(...ys), Math.max(...ys) - DC_YEARS + 1);
   const byId = new Map(employees.map((e) => [e.id, e]));
+  // 시작년도: 급여내역이 있는 근로자 중 가장 이른 입사년도 (10년 안에서)
+  const hiredYears = paid.flatMap((l) => { const y = +(byId.get(l.employee_id ?? "")?.hire_date ?? "").slice(0, 4); return y > 1900 ? [y] : []; });
+  const start = d.start ?? Math.max(Math.min(...ys, ...hiredYears), Math.max(...ys) - DC_YEARS + 1);
   const workers = [...d.workers];
   const wages = { ...d.wages };
   // 월급제·시급제처럼 같은 달 자료가 여럿이면 더한다
