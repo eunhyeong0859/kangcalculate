@@ -70,7 +70,7 @@ export default function RetireSearch() {
         </h2>
         <button className="btn ghost" type="button" onClick={() => { setMsg("불러오는 중…"); load(); }}>새로고침</button>
       </div>
-      <p className="hint">급여명세서 보험료 합산기에서 &lsquo;보수총액 기억하기&rsquo;를 누른 퇴직정산이 최근 것부터 보입니다. 회사명이나 이름 일부로 거를 수 있습니다.</p>
+      <p className="hint">&lsquo;보수총액 기억하기&rsquo;를 누른 퇴직정산이 최근 것부터 보입니다. 회사명이나 이름 일부로 거를 수 있습니다.</p>
       <div className="add-row" role="search">
         <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="예: 홍길동, ○○의원" aria-label="회사명 또는 이름으로 거르기" maxLength={50} />
       </div>

@@ -1,14 +1,8 @@
 import type { Metadata } from "next";
-import RetireSearch from "@/components/RetireSearch";
+import RetireView from "@/components/company/RetireView";
 
-export const metadata: Metadata = { title: "퇴직정산 보수총액 찾기" };
+export const metadata: Metadata = { title: "퇴직정산" };
 
-export default function RetireSearchPage() {
-  return (
-    <main>
-      <div className="narrow">
-        <RetireSearch />
-      </div>
-    </main>
-  );
+export default function Page() {
+  return <RetireView />;
 }

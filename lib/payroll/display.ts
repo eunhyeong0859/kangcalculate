@@ -52,6 +52,14 @@ export function maskRrn(s: string): string {
   return t.replace(/(\d{6}-?\d)\d+/, "$1******");
 }
 
+/** 주민번호 셀 → 000000-0000000 (13자리가 아니면 적힌 그대로). 숫자로 저장돼 앞자리 0이 사라진 것도 되살린다 */
+export function rrnText(v: RawCell["value"] | undefined): string {
+  if (v == null) return "";
+  const t = String(v).trim();
+  const d = typeof v === "number" ? t.padStart(13, "0") : t.replace(/[\s-]/g, "");
+  return /^\d{13}$/.test(d) ? `${d.slice(0, 6)}-${d.slice(6)}` : t;
+}
+
 /** 셀 하나의 화면 표시 */
 export function displayCell(c: RawCell | undefined, col: PayrollColumn, opt: DisplayOptions): Shown {
   if (!c) return { text: col.total && opt.showZero ? "0" : "" };
@@ -65,12 +73,12 @@ export function displayCell(c: RawCell | undefined, col: PayrollColumn, opt: Dis
     if (col.total && c.value === 0) return { text: "0" };
     return { text: "" };
   }
+  if (col.role === "rrn") { const t = rrnText(c.value); return { text: opt.showRrn ? t : maskRrn(t) }; }
   if (col.kind === "date") return { text: formatDate(c, opt.date1904) };
   if (typeof c.value === "number") {
     if (col.role === "seq" || col.kind === "text") return { text: String(c.value) };
     return { text: formatAmount(c.value, showZero), negative: c.value < 0 };
   }
   const t = String(c.value).trim();
-  if (col.role === "rrn" && !opt.showRrn) return { text: maskRrn(t) };
   return { text: t };
 }

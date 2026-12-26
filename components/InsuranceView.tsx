@@ -6,6 +6,7 @@ import { fmt, numOf, signed } from "@/lib/format";
 import { nextDay, nhisSettle, settleError } from "@/lib/nhis";
 import { hasText, parsePage, type ParseCfg, type Parsed, type Period, type TextContent } from "@/lib/parser";
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
+import { DEFAULT_NONTAX } from "@/lib/payroll/link";
 import { isExcel } from "@/lib/payroll/read";
 import { createClient } from "@/lib/supabase/client";
 import { useStored } from "@/lib/useStored";
@@ -13,7 +14,6 @@ import PayrollExcelSection from "./payroll/PayrollExcelSection";
 import { usePayrollFiles } from "./payroll/usePayrollFiles";
 import { CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, PDF_XLSX_ACCEPT, useToast, usePageDrop, type UploadEntry } from "./ui";
 
-const DEFAULT_NONTAX = ["식대"];
 const SUGGEST = ["식대", "차량유지비", "자가운전보조금", "육아수당", "보육수당", "연구활동비", "야간근로수당"];
 const ALIASES = {
   gross: ["지급합계", "지급총액", "급여총액"],

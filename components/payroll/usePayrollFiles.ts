@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { pickLatest, type PayrollEntry } from "@/lib/payroll/latest";
 import { excelErrorStatus, readPayrollFile } from "@/lib/payroll/read";
+import { periodLabel } from "@/lib/payroll/view";
 import type { UploadEntry } from "../ui";
 
 // 올린 급여내역 엑셀을 이 화면 안(메모리)에만 둔다. 저장하거나 서버로 보내지 않는다.
@@ -22,8 +23,6 @@ export interface PayrollFiles {
   addFiles: (files: File[]) => Promise<void>;
   clear: () => void;
 }
-
-const periodLabel = (p: string) => (p ? `${p.slice(0, 4)}년 ${+p.slice(5)}월` : "귀속연월 모름");
 
 export function usePayrollFiles(): PayrollFiles {
   const [all, setAll] = useState<PayrollEntry[]>([]);

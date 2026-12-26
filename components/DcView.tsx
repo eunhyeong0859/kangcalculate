@@ -1,31 +1,47 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { errText, listEmployees, listLines, type Company } from "@/lib/data";
 import {
   DC_YEARS, dcYears, emptyDc, monthTotal, newWorker, payOf, paySum, totalOf, wageOf, withWage, yearHas,
   type DcState, type DcTab, type Worker,
 } from "@/lib/dc";
+import { readDc, writeDc } from "@/lib/dcCache";
 import { downloadDcPdf } from "@/lib/dcPdf";
 import { digits, fmt } from "@/lib/format";
 import { hasText, parsePage } from "@/lib/parser";
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
 import { isExcel } from "@/lib/payroll/read";
+import { norm } from "@/lib/payroll/analyze";
+import { mergeDc } from "@/lib/payroll/link";
 import { useStored } from "@/lib/useStored";
+import { useApp } from "./app/AppProvider";
 import PayrollExcelSection from "./payroll/PayrollExcelSection";
 import { usePayrollFiles } from "./payroll/usePayrollFiles";
-import { ConfirmButton, CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, PDF_XLSX_ACCEPT, useToast, usePageDrop, type UploadEntry } from "./ui";
+import { CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, PDF_XLSX_ACCEPT, useToast, usePageDrop, type UploadEntry } from "./ui";
 
-// 회사명만 이 브라우저에 기억한다. 근로자 명단·주민번호·임금은 저장하지 않는다(새로고침하거나 닫으면 사라짐).
+// 회원사를 고르지 않았을 때의 회사명만 이 브라우저에 기억한다. 근로자 명단·주민번호·임금은 저장하지 않는다(새로고침하거나 닫으면 사라짐).
 const DEFAULT_SAVED = { company: "" };
 const PARSE_CFG = { gross: ["지급합계", "지급총액", "급여총액"], health: [], ltc: [], nontax: [] };
 
 type WorkerKey = "name" | "rrn" | "hired" | "left";
 const WORKER_KEYS: WorkerKey[] = ["name", "rrn", "hired", "left"];
 
+// 회원사를 바꾸면 화면을 새로 시작해 다른 회원사 자료가 섞이지 않게 한다
 export default function DcView() {
+  const { ready, active, companies, selected } = useApp();
+  if (!ready || (active && !companies)) return <main><p className="hint">불러오는 중…</p></main>;
+  return <DcCalculator key={selected?.id ?? "none"} client={selected} />;
+}
+
+function DcCalculator({ client }: { client: Company | null }) {
+  const { dataVersion, rrns, showRrns } = useApp();
   const [saved, setSaved] = useStored("dc", DEFAULT_SAVED);
-  const company = saved.company || "";
-  const [dc, setDcState] = useState<DcState>(emptyDc);
+  const [typedCompany, setTypedCompany] = useState<string | null>(null);
+  const company = client ? typedCompany ?? client.name : saved.company || "";
+  const setCompany = (v: string) => (client ? setTypedCompany(v) : setSaved({ company: v }));
+  const cacheKey = client?.id ?? "none";
+  const [dc, setDcState] = useState<DcState>(() => readDc(cacheKey) ?? emptyDc());
   const dcRef = useRef(dc);
   const [files, setFiles] = useState<UploadEntry[]>([]);
   const [toast, showToast] = useToast();
@@ -37,6 +53,7 @@ export default function DcView() {
   const update = (fn: (d: DcState) => DcState): DcState => {
     const next = fn(dcRef.current);
     dcRef.current = next;
+    writeDc(cacheKey, next);
     setDcState(next);
     return next;
   };
@@ -46,6 +63,32 @@ export default function DcView() {
   const tab: DcTab = dc.tab !== "list" && !years.includes(dc.tab) ? "list" : dc.tab;
   const sumAll = (f: (w: Worker) => number) => workers.reduce((s, w) => s + f(w), 0);
 
+  // ── 저장된 급여내역 불러오기 (회원사를 골라 비어 있으면 자동으로)
+  const [loading, setLoading] = useState(false);
+  async function loadPayroll(auto: boolean) {
+    if (!client) return;
+    setLoading(true);
+    try {
+      const [lines, employees] = await Promise.all([listLines(client.id), listEmployees(client.id)]);
+      const months = new Set(lines.filter((l) => l.gross != null).map((l) => l.period)).size;
+      if (auto && dcRef.current.workers.length) return; // 기다리는 동안 입력을 시작했으면 덮지 않는다
+      if (months) update((d) => mergeDc(d, lines, employees, rrns ?? undefined));
+      if (months || !auto) showToast(months ? `저장된 급여내역 ${months}개월을 불러왔습니다.` : "저장된 급여내역이 없습니다.", true);
+    } catch (e) { showToast(errText(e), true); }
+    finally { setLoading(false); }
+  }
+  const loadRef = useRef(loadPayroll);
+  useEffect(() => { loadRef.current = loadPayroll; });
+  useEffect(() => {
+    if (!dcRef.current.workers.length) void Promise.resolve().then(() => loadRef.current(true));
+  }, [dataVersion]);
+  // 주민번호 보기: 비밀번호가 맞으면 명부의 전체 번호로 채운다 (산정내역 PDF에도 들어간다)
+  async function fillRrns() {
+    const map = rrns ?? await showRrns();
+    if (map) update((d) => ({ ...d, workers: d.workers.map((w) => ({ ...w, rrn: map.get(w.id.replace(/^p/, "")) ?? w.rrn })) }));
+  }
+  const masked = workers.some((w) => w.rrn.includes("*"));
+
   // ── PDF·엑셀 올리기 (엑셀은 아래 급여내역 표로)
   async function handleFiles(list: FileList) {
     const excels = [...list].filter(isExcel);
@@ -53,6 +96,7 @@ export default function DcView() {
     const pdfs = [...list].filter(isPdf);
     if (!pdfs.length) { if (!excels.length) showToast("PDF 또는 엑셀(.xlsx) 파일만 올릴 수 있습니다."); return; }
     let outside = 0;
+    let otherCompany = "";
     let lastYear: number | null = null;
     for (const f of pdfs) {
       const id = Date.now() + Math.random();
@@ -94,7 +138,8 @@ export default function DcView() {
             };
           });
           if (skipped) { outside++; out++; continue; }
-          if (r.company) setSaved({ company: r.company });
+          if (r.company && !client) setSaved({ company: r.company });
+          if (r.company && client && norm(r.company) !== norm(client.name)) otherCompany = r.company;
           lastYear = period.year;
           found++;
         }
@@ -105,7 +150,10 @@ export default function DcView() {
         setStatus(pdfErrorStatus(e), true);
       }
     }
-    showToast(outside ? `시작년도(${dcRef.current.start}년)부터 10년 밖인 명세서 ${outside}개는 넣지 않았습니다.` : "", true);
+    showToast([
+      otherCompany && `명세서의 회사명(${otherCompany})이 선택한 회원사(${client?.name})와 다릅니다. 확인해 주세요.`,
+      outside && `시작년도(${dcRef.current.start}년)부터 10년 밖인 명세서 ${outside}개는 넣지 않았습니다.`,
+    ].filter(Boolean).join(" "), true);
     if (lastYear) update((d) => ({ ...d, tab: lastYear! }));
   }
   usePageDrop(handleFiles);
@@ -218,7 +266,7 @@ export default function DcView() {
           </div>
           <label className="field" htmlFor="dc-company">
             회사명
-            <input type="text" id="dc-company" className="t" autoComplete="off" value={company} onChange={(e) => setSaved({ company: e.target.value })} />
+            <input type="text" id="dc-company" className="t" autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} />
           </label>
           <label className="field" htmlFor="dc-start">
             시작년도
@@ -240,6 +288,7 @@ export default function DcView() {
         <section className="panel" aria-labelledby="h-dc-pdf">
           <div className="ph">
             <h2 id="h-dc-pdf"><IcoFile />급여명세서 PDF · 급여내역 엑셀</h2>
+            {client && <button className="btn ghost" type="button" disabled={loading} onClick={() => void loadPayroll(false)}>{loading ? "불러오는 중…" : "저장된 급여내역 불러오기"}</button>}
             <button className="btn quiet" type="button" onClick={() => { update(() => emptyDc()); setFiles([]); payroll.clear(); showToast(""); }}>
               모두 지우기
             </button>
@@ -311,6 +360,7 @@ export default function DcView() {
             )}
           </p>
           <div className="dc-actions">
+            {client && masked && <button className="btn ghost" type="button" onClick={() => void fillRrns()}>주민번호 보기</button>}
             {tab === "list" && <button className="btn ghost" type="button" onClick={addWorker}>+ 근로자 추가</button>}
             <CopyButton label={copyLabel} getText={copyData} />
             <button className="btn" type="button" disabled={busy === "all"} onClick={() => savePdf(workers, "all")}>
@@ -376,7 +426,7 @@ export default function DcView() {
                     <td className="calc pay">{fmt(paySum(wages, w, years))}</td>
                     <td className="del">
                       <button className="pdf1" type="button" disabled={busy === w.id} aria-label={`${w.name} 산정내역 PDF 현출`} onClick={() => savePdf([w], w.id)}>PDF</button>
-                      <ConfirmButton className="x" label="×" confirmLabel="삭제?" aria-label={`${w.name} 삭제`} onConfirm={() => removeWorker(w.id)} />
+                      <button className="x" type="button" aria-label={`${w.name} 삭제`} onClick={() => removeWorker(w.id)}>×</button>
                     </td>
                   </tr>
                 ))}

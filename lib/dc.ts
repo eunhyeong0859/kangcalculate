@@ -1,6 +1,6 @@
 // 퇴직연금(DC형) 납입액 산정: 시작년도부터 10개 연도, 연도마다 1~12월 임금을 더해 임금총액,
 // 퇴직연금 납입액 = ROUNDUP(임금총액 / 12, 0), 근로자별 10개 연도 납입액 합계.
-import { digits } from "./format";
+import { digits } from "./format.ts";
 
 export const DC_YEARS = 10;
 
