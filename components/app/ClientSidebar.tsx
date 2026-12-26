@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { addCompany, errText } from "@/lib/data";
@@ -11,7 +10,7 @@ const squash = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 
 // 왼쪽 회원사 목록: 회원사를 고르는 곳. 기능 메뉴는 두지 않는다
 export default function ClientSidebar() {
-  const { ready, active, email, authError, companies, companiesError, reloadCompanies, setCompanies, selected, select, notify } = useApp();
+  const { companies, companiesError, reloadCompanies, setCompanies, selected, select, notify } = useApp();
   const pathname = usePathname();
   const router = useRouter();
   const [folded, setFolded] = useStored<boolean>("sidebar-folded", false);
@@ -63,26 +62,22 @@ export default function ClientSidebar() {
     <aside className="side" aria-label="회원사">
       <div className="side-top">
         <h2>회원사{companies && <span>{companies.length}</span>}</h2>
-        {active && (
-          <button type="button" className="iconbtn" aria-label="회원사 추가" title="회원사 추가" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          </button>
-        )}
+        <button type="button" className="iconbtn" aria-label="회원사 추가" title="회원사 추가" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
         <button type="button" className="iconbtn" aria-label="회원사 목록 접기" title="회원사 목록 접기" onClick={() => setFolded(true)}><Fold /></button>
       </div>
-      {active && adding && (
+      {adding && (
         <form className="side-add" onSubmit={add} onKeyDown={(e) => { if (e.key === "Escape") setAdding(false); }}>
           <input type="text" autoFocus value={name} maxLength={100} placeholder="새 회원사명" aria-label="새 회원사명" onChange={(e) => setName(e.target.value)} />
           <button className="btn" type="submit" disabled={busy || !name.trim()}>추가</button>
         </form>
       )}
-      {active && (
-        <div className="side-search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input type="search" value={q} placeholder="회원사 검색" aria-label="회원사 검색" onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) open(shown[0].id); }} />
-        </div>
-      )}
+      <div className="side-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input type="search" value={q} placeholder="회원사 검색" aria-label="회원사 검색" onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) open(shown[0].id); }} />
+      </div>
       <ul className="side-list" ref={list}>
         {shown.map((c) => (
           <li key={c.id}>
@@ -90,13 +85,9 @@ export default function ClientSidebar() {
           </li>
         ))}
       </ul>
-      {(!active || !companies || !shown.length) && (
+      {(!companies || !shown.length) && (
         <div className="side-msg">
-          {!ready ? "불러오는 중…"
-            : authError ? authError
-            : !email ? <>회원사 자료는 로그인 후 볼 수 있습니다.<Link className="btn" href="/login">로그인</Link></>
-            : !active ? <>담당자 승인이 필요합니다.<Link className="btn ghost" href="/login">확인하기</Link></>
-            : companiesError ? <>{companiesError}<button type="button" className="btn ghost" onClick={() => void reloadCompanies()}>다시 불러오기</button></>
+          {companiesError ? <>{companiesError}<button type="button" className="btn ghost" onClick={() => void reloadCompanies()}>다시 불러오기</button></>
             : !companies ? "불러오는 중…"
             : companies.length ? "찾는 회원사가 없습니다."
             : "등록된 회원사가 없습니다. 위 + 버튼으로 추가하거나 급여내역 엑셀을 올려 주세요."}

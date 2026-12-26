@@ -2,24 +2,22 @@
 
 import { useParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { checkPin, errText, joinOrg, listCompanies, revealRrns, type Company, type Membership } from "@/lib/data";
-import { createClient } from "@/lib/supabase/client";
+import { checkApp, checkPin, enterApp, errText, leaveApp, listCompanies, revealRrns, type Company } from "@/lib/data";
 import { useStored } from "@/lib/useStored";
 import { clearDcCache } from "@/lib/dcCache";
 
-// 화면 전체가 함께 쓰는 상태: 로그인, 회원사 목록, 선택된 회원사(메뉴와 따로 관리), 업로드 창, 주민번호 보기, 안내 문구
+// 화면 전체가 함께 쓰는 상태: 처음 비밀번호 확인, 회원사 목록, 선택된 회원사(메뉴와 따로 관리), 업로드 창, 주민번호 보기, 안내 문구
 
 interface Notice { text: string; bad?: boolean; undo?: () => void }
+type Gate = "checking" | "ask" | "error" | "open";
 interface AppState {
-  /** 로그인 확인이 끝났는지 */
-  ready: boolean;
-  email: string | null;
-  member: Membership | null;
-  /** 승인된 담당자라 회원사 자료를 쓸 수 있는지 */
-  active: boolean;
-  authError: string;
-  join: (pin?: string) => Promise<void>;
-  signOut: () => Promise<void>;
+  /** 처음 비밀번호 확인: 확인 중 / 물어보기 / 연결 오류 / 통과 */
+  gate: Gate;
+  gateError: string;
+  recheck: () => void;
+  enter: (pin: string) => Promise<void>;
+  /** 이 브라우저를 다시 잠근다 */
+  lock: () => void;
   companies: Company[] | null;
   companiesError: string;
   setCompanies: (f: (c: Company[]) => Company[]) => void;
@@ -50,10 +48,8 @@ export function useApp(): AppState {
 
 export default function AppProvider({ children }: { children: React.ReactNode }) {
   const routeId = useParams<{ id?: string }>().id;
-  const [user, setUser] = useState<{ id: string; email: string } | null>(null);
-  const [checked, setChecked] = useState(false);
-  const [member, setMember] = useState<Membership | null>(null);
-  const [authError, setAuthError] = useState("");
+  const [gate, setGate] = useState<Gate>("checking");
+  const [gateError, setGateError] = useState("");
   const [companies, setList] = useState<Company[] | null>(null);
   const [companiesError, setCompaniesError] = useState("");
   const [storedId, setStoredId] = useStored<string>("company", "");
@@ -71,38 +67,32 @@ export default function AppProvider({ children }: { children: React.ReactNode })
     timer.current = setTimeout(() => setNotice(null), opt.undo ? 8000 : opt.bad ? 7000 : 4000);
   }, []);
 
-  // ── 로그인
-  useEffect(() => {
-    const { data } = createClient().auth.onAuthStateChange((_e, session) => {
-      const u = session?.user;
-      setUser((p) => (p?.id === u?.id ? p : u ? { id: u.id, email: u.email ?? "" } : null));
-      setChecked(true);
-    });
-    return () => data.subscription.unsubscribe();
-  }, []);
-  const uid = user?.id ?? null;
+  // ── 처음 비밀번호 확인
   const reloadCompanies = useCallback(async () => {
     try { setList(await listCompanies()); setCompaniesError(""); }
     catch (e) { setCompaniesError(errText(e)); }
   }, []);
-  const join = useCallback(async (p?: string) => {
-    const m = await joinOrg(p);
-    setMember(m);
-    setAuthError("");
-    if (m.status === "active") await reloadCompanies();
-  }, [reloadCompanies]);
+  const open = useCallback(() => { setGate("open"); void reloadCompanies(); }, [reloadCompanies]);
+  const close = useCallback(() => {
+    // 보던 자료를 메모리에서 지운다
+    setGate("ask"); setList(null); setRrnState(null); setUploadOpen(false); pin.current = null; clearDcCache();
+  }, []);
+  const verify = useCallback(() => checkApp().then(
+    (ok) => (ok ? open() : setGate("ask")),
+    (e) => { setGateError(errText(e)); setGate("error"); },
+  ), [open]);
+  useEffect(() => { void verify(); }, [verify]);
+  const recheck = useCallback(() => { setGate("checking"); void verify(); }, [verify]);
+  const enter = useCallback(async (p: string) => { await enterApp(p); open(); }, [open]);
+  const lock = useCallback(() => { close(); void leaveApp(); }, [close]);
+  // 켜 둔 화면의 열쇠를 이어 쓰고, 끝났거나 다른 탭에서 잠갔으면 다시 묻는다. 연결 오류는 다음에 다시 확인한다
   useEffect(() => {
-    if (!uid) return;
-    let on = true;
-    joinOrg().then(
-      (m) => { if (!on) return; setMember(m); setAuthError(""); if (m.status === "active") void reloadCompanies(); },
-      (e) => { if (on) setAuthError(errText(e)); },
-    );
-    // 로그아웃·계정 전환: 이전 사람이 보던 자료를 메모리에서 지운다
-    return () => { on = false; setMember(null); setList(null); setRrnState(null); pin.current = null; clearDcCache(); };
-  }, [uid, reloadCompanies]);
-  const signOut = useCallback(async () => { await createClient().auth.signOut({ scope: "local" }); }, []);
-  const active = member?.status === "active";
+    if (gate !== "open") return;
+    const check = () => { if (document.visibilityState === "visible") checkApp().then((ok) => { if (!ok) close(); }, () => {}); };
+    const t = setInterval(check, 30 * 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", check); };
+  }, [gate, close]);
 
   // ── 선택된 회원사: 주소에 회원사가 있으면 그것, 없으면 마지막으로 고른 것, 그것도 없으면 첫 회원사
   const selected = useMemo(() => {
@@ -117,12 +107,11 @@ export default function AppProvider({ children }: { children: React.ReactNode })
   const [asking, setAsking] = useState<{ done: (pin: string | null) => void } | null>(null);
   const askPin = useCallback(async () => {
     if (pin.current) return pin.current;
-    if (!active) { notify("주민번호 뒷자리는 로그인한 담당자만 볼 수 있습니다.", { bad: true }); return null; }
     const v = await new Promise<string | null>((res) => setAsking({ done: res }));
     setAsking(null);
     if (v) pin.current = v;
     return v;
-  }, [active, notify]);
+  }, []);
   const showRrns = useCallback(async () => {
     if (!selId) return null;
     const p = await askPin();
@@ -140,7 +129,7 @@ export default function AppProvider({ children }: { children: React.ReactNode })
   const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
 
   const value: AppState = {
-    ready: checked && (!user || !!member || !!authError), email: user?.email ?? null, member, active, authError, join, signOut,
+    gate, gateError, recheck, enter, lock,
     companies, companiesError, setCompanies, reloadCompanies, selected, select: setStoredId,
     dataVersion, bumpData, uploadOpen, setUploadOpen, askPin, rrns, showRrns, hideRrns, notice, notify, closeNotice,
   };

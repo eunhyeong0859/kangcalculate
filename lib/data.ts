@@ -1,10 +1,10 @@
-// 회원사·근로자·급여내역 조회와 저장. 접근 범위는 Supabase 행 수준 보안이 정한다.
+// 회원사·근로자·급여내역 조회와 저장. 비밀번호로 받은 열쇠를 Supabase 행 수준 보안이 확인한다.
 
 import { dbErrorText } from "./errors";
 import type { EmployeeLite, LatestLine } from "./payroll/link";
 import { sheetLines, type StoredSheet } from "./payroll/store";
 import type { PayrollSheet } from "./payroll/types";
-import { createClient } from "./supabase/client";
+import { createClient, getAppKey, setAppKey } from "./supabase/client";
 
 export interface Company {
   id: string;
@@ -35,8 +35,6 @@ export interface PayrollMetaRow {
   file_name: string;
   created_at: string;
 }
-export interface Membership { org_name: string; role: "admin" | "member"; status: "active" | "pending"; needs_setup: boolean }
-export interface Member { user_id: string; email: string; role: "admin" | "member"; status: "active" | "pending"; created_at: string }
 
 type Res<T> = PromiseLike<{ data: T | null; error: { code?: string; message?: string } | null }>;
 /** 오류면 한국어 안내로 바꿔 던진다 */
@@ -142,14 +140,25 @@ export async function savePayroll(p: { company: string; period: string; payType:
   return rows[0];
 }
 
-export const joinOrg = async (pin?: string) =>
-  (await must<Membership[]>(createClient().rpc("join_org", { p_pin: pin ?? null }), "담당자 정보를 확인하지 못했습니다."))[0];
+const ENTER_MSG: Record<string, string> = {
+  wrong: "비밀번호가 맞지 않습니다.",
+  locked: "비밀번호를 여러 번 틀려 잠겼습니다. 한 시간 안에 풀리니 잠시 뒤 다시 해 주세요.",
+  unset: "비밀번호가 아직 설정되지 않았습니다.",
+};
+/** 비밀번호가 맞으면 이 브라우저에 임시 열쇠를 저장한다. 틀리면 안내 문구를 던진다 */
+export async function enterApp(pin: string): Promise<void> {
+  const [r] = await must<{ result: string; app_key: string | null }[]>(createClient().rpc("enter_app", { p_pin: pin }), "비밀번호를 확인하지 못했습니다.");
+  if (!r?.app_key) throw new Error(ENTER_MSG[r?.result] ?? "비밀번호를 확인하지 못했습니다.");
+  setAppKey(r.app_key);
+}
+/** 저장된 열쇠가 아직 쓸 수 있는지 */
+export async function checkApp(): Promise<boolean> {
+  if (!getAppKey()) return false;
+  const ok = await must<boolean>(createClient().rpc("check_app"), "서버에 연결하지 못했습니다.");
+  if (!ok) setAppKey(null);
+  return ok;
+}
+export async function leaveApp(): Promise<void> {
+  try { await createClient().rpc("leave_app"); } finally { setAppKey(null); }
+}
 export const checkPin = (pin: string) => must<boolean>(createClient().rpc("check_rrn_pin", { p_pin: pin }), "비밀번호를 확인하지 못했습니다.");
-export const listMembers = () =>
-  must<Member[]>(createClient().from("org_members").select("user_id,email,role,status,created_at").order("created_at"), "담당자 목록을 불러오지 못했습니다.");
-export async function updateMember(id: string, patch: Partial<Pick<Member, "role" | "status">>): Promise<void> {
-  await must(createClient().from("org_members").update(patch).eq("user_id", id), "담당자 상태를 바꾸지 못했습니다.");
-}
-export async function removeMember(id: string): Promise<void> {
-  await must(createClient().from("org_members").delete().eq("user_id", id), "담당자를 내보내지 못했습니다.");
-}

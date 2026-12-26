@@ -29,8 +29,8 @@ const WORKER_KEYS: WorkerKey[] = ["name", "rrn", "hired", "left"];
 
 // 회원사를 바꾸면 화면을 새로 시작해 다른 회원사 자료가 섞이지 않게 한다
 export default function DcView() {
-  const { ready, active, companies, selected } = useApp();
-  if (!ready || (active && !companies)) return <main><p className="hint">불러오는 중…</p></main>;
+  const { companies, companiesError, selected } = useApp();
+  if (!companies && !companiesError) return <main><p className="hint">불러오는 중…</p></main>;
   return <DcCalculator key={selected?.id ?? "none"} client={selected} />;
 }
 

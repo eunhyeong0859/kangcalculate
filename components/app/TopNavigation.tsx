@@ -11,7 +11,7 @@ const Chevron = () => (
 
 export default function TopNavigation() {
   const pathname = usePathname();
-  const { selected, email, member, ready, signOut } = useApp();
+  const { selected, lock } = useApp();
   const id = selected?.id;
   // 회원사 화면은 선택된 회원사 주소로 (없으면 고르라는 안내 화면)
   const of = (path: (id: string) => string) => (id ? path(id) : "/company-info");
@@ -47,17 +47,7 @@ export default function TopNavigation() {
         ))}
       </nav>
       <div className="account">
-        {!ready ? null : email ? (
-          <Menu className="navitem acct" align="right" label={<><span className="acct-mail">{email}</span><Chevron /></>}>
-            {(close) => (
-              <>
-                <p className="menu-note">{member?.org_name}{member?.status === "active" ? ` · ${member.role === "admin" ? "관리자" : "담당자"}` : " · 승인 대기"}</p>
-                {member?.status === "active" && member.role === "admin" && <Link href="/members" className="menu-item" onClick={close}><strong>담당자 관리</strong></Link>}
-                <button type="button" className="menu-item" onClick={() => { close(); void signOut(); }}><strong>로그아웃</strong></button>
-              </>
-            )}
-          </Menu>
-        ) : <Link href="/login" className="btn ghost">로그인</Link>}
+        <button type="button" className="btn ghost" title="이 브라우저에서 비밀번호를 다시 묻게 합니다" onClick={lock}>잠그기</button>
       </div>
     </header>
   );
