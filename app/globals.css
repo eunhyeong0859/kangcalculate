@@ -409,6 +409,19 @@ button, a, label, input { touch-action: manipulation; }
 .chips { align-items: center; }
 .chip.soft { background: var(--accent-soft); color: var(--accent); border-radius: 4px; }
 .retire { max-width: 960px; }
+.seg.mode { margin-bottom: 12px; }
+.ye-top { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; }
+.ye-top .fld { width: 130px; }
+.ye-top .hint { padding-bottom: 7px; }
+.ye-scroll { max-height: max(300px, calc(100dvh - 250px)); overflow: auto; background: var(--panel); }
+.grid-table.ye { min-width: 900px; border-collapse: separate; border-spacing: 0; }
+.ye thead th { position: sticky; top: 0; z-index: 2; height: 30px; }
+.ye thead tr:nth-child(2) th { top: 30px; }
+.ye thead tr:first-child th:last-child { border-right: 0; }
+.ye tfoot td { position: sticky; bottom: 0; background: var(--head); font-weight: 700; border-top: 2px solid var(--ink); border-bottom: 0; }
+.ye .why { color: var(--edit); background: var(--edit-soft); }
+.ye .t-pay { color: var(--pay); font-weight: 600; }
+.ye .t-refund { color: var(--refund); font-weight: 600; }
 .lack { margin: 0; padding: 9px 12px; font-size: 13px; border: 1px solid var(--edit); border-radius: 6px; background: var(--edit-soft); color: var(--edit); }
 .nontax { display: grid; gap: 6px; font-size: 13px; }
 .nontax .add-row input { width: 120px; }

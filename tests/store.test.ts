@@ -9,6 +9,8 @@ import { mergeDc, nontaxOf, retireMonths, type LatestLine } from "../lib/payroll
 import { decodeSheet, encodeSheet, keyColumns, sheetHash, sheetLines, sheetProblems } from "../lib/payroll/store.ts";
 import { filterByName, matchFilter, sortRows } from "../lib/payroll/view.ts";
 import { dcProblem, lastPaidMonth, emptyDc, payOf } from "../lib/dc.ts";
+import { yearEndRows, yearEndXlsx } from "../lib/payroll/yearEnd.ts";
+import { nhisSettle } from "../lib/nhis.ts";
 import { monthsBetween, periodsText } from "../lib/period.ts";
 import { sampleXlsx } from "./helpers/samplePayroll.ts";
 
@@ -104,4 +106,18 @@ test("빠진 달 문구", () => {
   assert.deepEqual(monthsBetween("2025-11", "2026-02"), ["2025-11", "2025-12", "2026-01", "2026-02"]);
   assert.deepEqual(monthsBetween("2026-02", "2026-01"), []);
   assert.equal(periodsText(["2025-01", "2025-02", "2025-12", "2026-01", "2026-05"]), "2025년 1~2월, 2025년 12월~2026년 1월, 2026년 5월");
+});
+
+test("연말정산: 재직자만, 그해 근무한 달이 다 있어야 계산한다", async () => {
+  const e = (id: string, hire: string | null, leave: string | null = null) => ({ id, name: id, rrn_masked: "", hire_date: hire, leave_date: leave });
+  const months = (id: string, from: number) => Array.from({ length: 13 - from }, (_, i) => line({ employee_id: id, period: `2026-${String(from + i).padStart(2, "0")}`, gross: 3000000, health: 107000, ltc: 14000, items: [{ p: "", l: "식대", v: 200000 }] }));
+  const all = [e("전체", "2020-01-01"), e("중도", "2026-03-02"), e("빠짐", "2020-01-01"), e("입사일없음", null), e("퇴사", "2020-01-01", "2026-12-31"), e("다음해퇴사", "2020-01-01", "2027-01-05"), e("다음해입사", "2027-01-02")];
+  const rows = yearEndRows(all, [...months("전체", 1), ...months("중도", 3), ...months("빠짐", 1).filter((l) => l.period !== "2026-05"), ...months("입사일없음", 1), ...months("퇴사", 1), ...months("다음해퇴사", 1)], 2026, ["식대"]);
+  assert.deepEqual(rows.map((r) => [r.name, r.problem]), [["전체", ""], ["중도", ""], ["빠짐", "2026년 5월 급여내역 없음"], ["입사일없음", "입사일 없음"], ["다음해퇴사", ""]]);
+  assert.deepEqual([rows[0].total, rows[0].months, rows[0].paidHealth], [33600000, 12, 1284000]);
+  const r = nhisSettle({ retire: false, year: 2026, hired: "20260302", lost: "", total: 28000000, months: 10, paidHealth: 1070000, paidLtc: 140000 });
+  assert.deepEqual([rows[1].health, rows[1].ltc], [r.health, r.ltc]);
+  assert.equal(r.calMonth, 9); // 2일 입사면 다음 달부터 부과
+  const back = await readWorkbook(yearEndXlsx(rows, "가나의원", 2026)); assert.ok(back);
+  assert.match(yearEndRows([e("앞섬", "2026-03-02")], months("앞섬", 2), 2026, [])[0].problem, /입사일보다 앞선 2026년 2월/);
 });
