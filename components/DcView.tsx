@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import {
-  DC_YEARS, dcYears, emptyDc, monthTotal, newWorker, payOf, paySum, totalOf, wageOf, withWage, yearHas,
+  DC_YEARS, dcYears, emptyDc, monthTotal, newWorker, payOf, paySum, srcKey, totalOf, wageOf, withWage, yearHas,
   type DcState, type DcTab, type Worker,
 } from "@/lib/dc";
 import { downloadDcPdf } from "@/lib/dcPdf";
@@ -10,6 +10,7 @@ import { digits, fmt } from "@/lib/format";
 import { hasText, parsePage } from "@/lib/parser";
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
 import { useStored } from "@/lib/useStored";
+import { compareVersion, versionOf } from "@/lib/version";
 import { ConfirmButton, CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
 
 // 회사명만 이 브라우저에 기억한다. 근로자 명단·주민번호·임금은 저장하지 않는다(새로고침하거나 닫으면 사라짐).
@@ -52,6 +53,8 @@ export default function DcView() {
       const setStatus = (status: string, bad?: boolean) =>
         setFiles((prev) => prev.map((x) => (x.id === id ? { ...x, status, bad } : x)));
       setFiles((prev) => [...prev, { id, name: f.name, status: "읽는 중…" }]);
+      const ver = versionOf(f.name);
+      const markOld = (fileId: number) => setFiles((prev) => prev.map((x) => (x.id === fileId ? { ...x, old: (x.old || 0) + 1 } : x)));
       try {
         const pages = await readPdfPages(f);
         if (!hasText(pages)) { setStatus("글자가 없는 PDF(스캔 이미지)라 읽을 수 없음", true); continue; }
@@ -62,6 +65,7 @@ export default function DcView() {
           if (!r.period) { noMonth++; continue; }
           const period = r.period;
           let skipped = false;
+          let oldFile: number | null = null;
           update((d) => {
             const s = d.start ?? period.year;
             if (period.year < s || period.year >= s + DC_YEARS) { skipped = true; return d.start ? d : { ...d, start: s }; }
@@ -73,21 +77,30 @@ export default function DcView() {
               (full(rrn) && d.workers.find((x) => x.rrn === rrn)) ||
               d.workers.find((x) => x.name === name && !(full(rrn) && full(x.rrn) && x.rrn !== rrn));
             const base = existing ?? newWorker({ name });
+            // 같은 사람·같은 달은 파일명의 ver이 가장 높은 명세서만 쓴다 (같은 ver이면 나중에 올린 것)
+            const key = srcKey(base.id, period.year, period.month);
+            const prev = wageOf(d.wages, base, period.year, period.month) != null ? d.src[key] : undefined;
+            const diff = prev ? compareVersion(ver, prev.ver) : 0;
+            if (diff < 0) { oldFile = id; return d; }
+            if (prev && prev.fileId !== id) oldFile = prev.fileId;
+            const newer = diff > 0;
             const w: Worker = {
               ...base,
-              rrn: base.rrn || r.rrn || "",
-              hired: base.hired || r.hired || "",
-              left: r.left && (!base.left || r.left > base.left) ? r.left : base.left,
+              rrn: (newer && r.rrn) || base.rrn || r.rrn || "",
+              hired: (newer && r.hired) || base.hired || r.hired || "",
+              left: r.left && (newer || !base.left || r.left > base.left) ? r.left : base.left,
             };
             return {
               ...d,
               start: s,
               workers: existing ? d.workers.map((x) => (x === existing ? w : x)) : [...d.workers, w],
               wages: withWage(d.wages, w.id, period.year, period.month, String(r.gross)),
+              src: { ...d.src, [key]: { fileId: id, ver } },
             };
           });
           if (skipped) { outside++; out++; continue; }
-          if (r.company) setSaved({ company: r.company });
+          if (oldFile != null) markOld(oldFile);
+          if (r.company && oldFile !== id) setSaved({ company: r.company });
           lastYear = period.year;
           found++;
         }

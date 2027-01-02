@@ -1,6 +1,7 @@
 // 퇴직연금(DC형) 납입액 산정: 시작년도부터 10개 연도, 연도마다 1~12월 임금을 더해 임금총액,
 // 퇴직연금 납입액 = ROUNDUP(임금총액 / 12, 0), 근로자별 10개 연도 납입액 합계.
 import { digits } from "./format";
+import type { Version } from "./version";
 
 export const DC_YEARS = 10;
 
@@ -12,15 +13,19 @@ export interface Worker {
   left: string;
 }
 export type Wages = Record<string, Record<number, Record<number, number>>>;
+/** 명세서로 채운 칸이 어느 파일의 몇 버전에서 왔는지 (열쇠: 근로자 id|연도|월) */
+export type WageSrc = Record<string, { fileId: number; ver: Version }>;
+export const srcKey = (id: string, y: number, m: number) => `${id}|${y}|${m}`;
 export type DcTab = "list" | number;
 export interface DcState {
   start: number | null;
   workers: Worker[];
   wages: Wages;
+  src: WageSrc;
   tab: DcTab;
 }
 
-export const emptyDc = (): DcState => ({ start: null, workers: [], wages: {}, tab: "list" });
+export const emptyDc = (): DcState => ({ start: null, workers: [], wages: {}, src: {}, tab: "list" });
 export const newWorker = (init: Partial<Worker> = {}): Worker => ({
   id: "w" + crypto.randomUUID(),
   name: "",

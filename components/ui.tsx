@@ -209,6 +209,8 @@ export interface UploadEntry {
   name: string;
   status: string;
   bad?: boolean;
+  /** 같은 달에 더 높은 ver(같은 ver이면 나중 파일)이 있어 쓰지 않은 개월 수 */
+  old?: number;
 }
 
 export function FileList({ files }: { files: UploadEntry[] }) {
@@ -217,7 +219,7 @@ export function FileList({ files }: { files: UploadEntry[] }) {
       {files.map((f) => (
         <li key={f.id} className={f.bad ? "bad" : undefined}>
           <span className="fname">{f.name}</span>
-          <span className={"st" + (f.bad ? " bad" : "")}>{f.status}</span>
+          <span className={"st" + (f.bad ? " bad" : "")}>{f.status}{f.old ? ` · ${f.old}개월 제외 (더 최신 ver 적용)` : ""}</span>
         </li>
       ))}
     </ul>

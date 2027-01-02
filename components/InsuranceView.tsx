@@ -8,6 +8,7 @@ import { hasText, parsePage, type ParseCfg, type Parsed, type Period, type TextC
 import { isPdf, pdfErrorStatus, readPdfPages } from "@/lib/pdfjs";
 import { createClient } from "@/lib/supabase/client";
 import { useStored } from "@/lib/useStored";
+import { compareVersion, versionOf, type Version } from "@/lib/version";
 import { CopyButton, DropZone, FileList, Ico, IcoFile, NumCell, useToast, usePageDrop, type UploadEntry } from "./ui";
 
 const DEFAULT_NONTAX = ["식대"];
@@ -20,6 +21,8 @@ const ALIASES = {
 
 interface RowSrc {
   id: number;
+  fileId: number;
+  ver: Version;
   file: string;
   page: number;
   text: TextContent;
@@ -176,6 +179,9 @@ type Computed = ReturnType<typeof computeSlot>;
 
 const isoDate = (ymd: string) => (/^\d{8}$/.test(ymd) ? `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}` : null);
 
+// 실제로 계산에 쓰인 파일 이름 (더 높은 ver에 밀린 파일은 뺀다)
+const usedFiles = (slot: Slot) => slot.files.filter((f) => slot.rows.some((r) => r.fileId === f.id)).map((f) => f.name);
+
 // 연말정산 결과를 Supabase year_end_settlements 행으로 만든다
 function yearEndRow(slot: Slot, c: Computed) {
   return {
@@ -189,7 +195,7 @@ function yearEndRow(slot: Slot, c: Computed) {
     health_settlement: c.r.health,
     care_settlement: c.r.ltc,
     monthly: c.xlGrid.map((g) => ({ m: g.m, ...Object.fromEntries(XL_COLS.map((col) => [col, xlEff(g, col, slot.xlManual)])) })),
-    files: slot.files.filter((f) => !f.bad).map((f) => f.name),
+    files: usedFiles(slot),
   };
 }
 
@@ -207,7 +213,7 @@ function retireRow(slot: Slot, c: Computed) {
     paid_care_premium: numOf(c.val("ltc")),
     health_settlement: c.r.health,
     care_settlement: c.r.ltc,
-    files: slot.files.filter((f) => !f.bad).map((f) => f.name),
+    files: usedFiles(slot),
   };
 }
 
@@ -303,6 +309,7 @@ export default function InsuranceView() {
       try {
         const pages = await readPdfPages(f);
         if (!hasText(pages)) { setStatus("글자가 없는 PDF(스캔 이미지)라 읽을 수 없음", true); continue; }
+        const ver = versionOf(f.name);
         const found: RowSrc[] = [];
         // 일부 항목만 읽힌 쪽이 있으면 어떤 항목을 못 읽었는지 파일 옆에 적는다 (못 읽은 값은 0원으로 채우지 않고 비워 둔다)
         const miss = { gross: 0, health: 0, ltc: 0, period: 0 };
@@ -313,16 +320,21 @@ export default function InsuranceView() {
           if (p.health == null) miss.health++;
           if (p.ltc == null) miss.ltc++;
           if (!p.period) miss.period++;
-          found.push({ id: id + i / 100, file: f.name, page: i + 1, text, period: p.period, name: p.name });
+          found.push({ id: id + i / 100, fileId: id, ver, file: f.name, page: i + 1, text, period: p.period, name: p.name });
         });
         patch(target, (s) => {
           let next = s.rows;
+          const old: Record<number, number> = {};
+          const drop = (x: RowSrc) => { old[x.fileId] = (old[x.fileId] || 0) + 1; };
           for (const n of found) {
-            // 같은 사람·같은 달 명세서를 다시 올리면 앞의 것을 바꾼다
-            if (n.period) next = next.filter((x) => !(x.period && x.period.year === n.period!.year && x.period.month === n.period!.month && (x.name || "") === (n.name || "")));
-            next = [...next, n];
+            // 같은 사람·같은 달 명세서는 파일명의 ver이 가장 높은 것만 쓴다 (같은 ver이면 나중에 올린 것)
+            const same = (x: RowSrc) => !!n.period && !!x.period && x.period.year === n.period.year && x.period.month === n.period.month && (x.name || "") === (n.name || "");
+            const prev = next.filter(same);
+            if (prev.some((x) => compareVersion(x.ver, n.ver) > 0)) { drop(n); continue; }
+            prev.filter((x) => x.fileId !== n.fileId).forEach(drop);
+            next = [...next.filter((x) => !same(x)), n];
           }
-          return { rows: next };
+          return { rows: next, files: s.files.map((x) => (old[x.id] ? { ...x, old: (x.old || 0) + old[x.id] } : x)) };
         });
         const missNames = ([["period", "귀속월"], ["gross", "지급합계"], ["health", "건강보험"], ["ltc", "장기요양"]] as const)
           .filter(([k]) => miss[k]).map(([k, n]) => `${n} ${miss[k]}`);
