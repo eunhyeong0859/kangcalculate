@@ -111,10 +111,8 @@ export function nhisSettle(p: SettleInput): SettleResult {
   return { mPay, calMonth, ltcMonth, dueHealth, dueLtc, health: dueHealth - paidHealth, ltc: dueLtc - paidLtc };
 }
 
-const addDay = (n: number) => (ymd: string): string => {
+export const nextDay = (ymd: string): string => {
   if (!/^\d{8}$/.test(ymd)) return "";
-  const d = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8) + n));
+  const d = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8) + 1));
   return d.toISOString().slice(0, 10).replace(/-/g, "");
 };
-export const nextDay = addDay(1);
-export const prevDay = addDay(-1);

@@ -1,8 +1,6 @@
-import Home from "@/components/app/Home";
+import { redirect } from "next/navigation";
 
-// 비밀번호를 확인하기 전에는 일부러 그리지 않으므로 즉시 이동 검증에서 뺀다
-export const instant = false;
-
-export default function HomePage() {
-  return <Home />;
+// 시작 화면은 급여명세서 보험료 합산기
+export default function Home() {
+  redirect("/insurance");
 }

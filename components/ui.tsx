@@ -54,6 +54,47 @@ export function CopyButton({
   );
 }
 
+// 두 번 눌러야 실행되는 위험 버튼
+export function ConfirmButton({
+  onConfirm,
+  label,
+  confirmLabel,
+  className,
+  delay = 2500,
+  ...rest
+}: {
+  onConfirm: () => void;
+  label: React.ReactNode;
+  confirmLabel: React.ReactNode;
+  className?: string;
+  delay?: number;
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "className">) {
+  const [armed, setArmed] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <button
+      type="button"
+      {...rest}
+      // 눌린 상태는 화면 낭독기에도 알린다 (aria-label이 있으면 바뀐 글자가 읽히지 않으므로)
+      aria-label={armed && rest["aria-label"] ? `${rest["aria-label"]}: 한 번 더 누르면 실행됩니다` : rest["aria-label"]}
+      className={(className || "") + (armed ? " armed" : "")}
+      onClick={() => {
+        if (!armed) {
+          setArmed(true);
+          timer.current = setTimeout(() => setArmed(false), delay);
+          return;
+        }
+        clearTimeout(timer.current);
+        setArmed(false);
+        onConfirm();
+      }}
+    >
+      {armed ? confirmLabel : label}
+    </button>
+  );
+}
+
 // 숫자 입력 칸: 입력 중에는 친 그대로, 벗어나면 committed 표시값으로 돌아간다
 export function NumCell({
   shown,
@@ -86,19 +127,16 @@ export function NumCell({
   );
 }
 
-// PDF·엑셀 끌어다 놓기 / 눌러서 선택 영역
-export const PDF_XLSX_ACCEPT = "application/pdf,.pdf,.xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+// PDF 끌어다 놓기 / 눌러서 선택 영역
 export function DropZone({
   id,
   onFiles,
   row,
-  accept = "application/pdf,.pdf",
   children,
 }: {
   id: string;
   onFiles: (files: FileList) => void;
   row?: boolean;
-  accept?: string;
   children: React.ReactNode;
 }) {
   const [over, setOver] = useState(false);
@@ -132,7 +170,7 @@ export function DropZone({
         ref={input}
         type="file"
         id={id}
-        accept={accept}
+        accept="application/pdf,.pdf"
         multiple
         hidden
         onChange={(e) => {
@@ -144,7 +182,7 @@ export function DropZone({
   );
 }
 
-// 영역 밖 아무 곳에 PDF·엑셀을 놓아도 받는다
+// 영역 밖 아무 곳에 PDF를 놓아도 받는다
 export function usePageDrop(onFiles: (files: FileList) => void) {
   const cb = useRef(onFiles);
   useEffect(() => {
