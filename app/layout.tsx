@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { IBM_Plex_Sans_KR, IBM_Plex_Mono } from "next/font/google";
-import PinGate from "@/components/PinGate";
 import SiteNav from "@/components/SiteNav";
 import "./globals.css";
 
@@ -30,14 +29,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={`${plexKr.variable} ${plexMono.variable}`}>
       <body>
-        <PinGate>
-          <a className="skip" href="#main">본문으로 건너뛰기</a>
-          {/* 현재 주소(usePathname)를 읽으므로 Suspense로 감싼다 */}
-          <Suspense fallback={<header className="band"><div className="band-in" /></header>}>
-            <SiteNav />
-          </Suspense>
-          <div className="content" id="main" tabIndex={-1}>{children}</div>
-        </PinGate>
+        <a className="skip" href="#main">본문으로 건너뛰기</a>
+        {/* 현재 주소(usePathname)를 읽으므로 Suspense로 감싼다 */}
+        <Suspense fallback={<header className="band"><div className="band-in" /></header>}>
+          <SiteNav />
+        </Suspense>
+        <div className="content" id="main" tabIndex={-1}>{children}</div>
       </body>
     </html>
   );

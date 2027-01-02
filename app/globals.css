@@ -263,12 +263,3 @@ button, a, label, input { touch-action: manipulation; }
 .found-co { font-size: 0.82rem; color: var(--muted); overflow-wrap: anywhere; }
 .found-top .x { align-self: center; }
 .found-top .x:hover { color: var(--pay); background: var(--line); }
-
-/* 처음 비밀번호 확인 */
-.gate { max-width: 360px; margin: 0 auto; padding: 14vh 20px 0; }
-.gate .panel { padding: 24px; }
-.gate h1 { margin: 0; font-size: 1.2rem; }
-.gate input { border: 1px solid var(--field-line); border-radius: 8px; padding: 6px 10px; color: var(--ink); min-width: 0; }
-.gate .btn { justify-content: center; }
-.gate-err { color: var(--pay); font-weight: 600; font-size: 0.82rem; margin: 0; }
-.gate-err:empty { display: none; }
